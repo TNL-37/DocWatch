@@ -44,6 +44,48 @@ import type { WatchAlert } from '../types/watch';
 
 const AUTO_CHECK_INTERVAL_MS = 20_000;
 
+function hasVisibleFileChange(prev: TrackedFile, next: Partial<TrackedFile>): boolean {
+  if (next.title !== undefined && next.title !== prev.title) return true;
+  if (next.status !== undefined && next.status !== prev.status) return true;
+  if (
+    next.latest_version_number !== undefined &&
+    next.latest_version_number !== prev.latest_version_number
+  ) {
+    return true;
+  }
+  if (
+    next.last_content_hash !== undefined &&
+    next.last_content_hash !== prev.last_content_hash
+  ) {
+    return true;
+  }
+  if (next.last_synced_at !== undefined && next.last_synced_at !== prev.last_synced_at) {
+    return true;
+  }
+  if (
+    next.total_compressed_bytes !== undefined &&
+    next.total_compressed_bytes !== prev.total_compressed_bytes
+  ) {
+    return true;
+  }
+  if (next.error_message !== undefined && next.error_message !== prev.error_message) {
+    return true;
+  }
+  if (
+    next.latest_raw_storage_path !== undefined &&
+    next.latest_raw_storage_path !== prev.latest_raw_storage_path
+  ) {
+    return true;
+  }
+  if (
+    next.can_read_revisions !== undefined &&
+    next.can_read_revisions !== prev.can_read_revisions
+  ) {
+    return true;
+  }
+  return false;
+}
+
 interface ModalRequest {
   key: number;
   mode: ModalMode;
@@ -103,13 +145,17 @@ export function DashboardPage() {
   const autoSyncInFlightRef = useRef(false);
   const hasLiveLinksRef = useRef(false);
   const lastAutoCheckRef = useRef(0);
+  const filesRef = useRef<TrackedFile[]>([]);
+  const reloadTimerRef = useRef<number | null>(null);
   const unreadAlertsCount = useMemo(
     () => alerts.filter((alert) => !alert.is_read).length,
     [alerts]
   );
 
-  const reloadAllData = useCallback(async (uid: string) => {
-    setStorageLoading(true);
+  const reloadAllData = useCallback(async (uid: string, silent = false) => {
+    if (!silent) {
+      setStorageLoading(true);
+    }
     setLoadError(null);
     setStorageError(null);
 
@@ -139,6 +185,23 @@ export function DashboardPage() {
   }, []);
 
   useEffect(() => {
+    filesRef.current = files;
+  }, [files]);
+
+  const scheduleReload = useCallback(
+    (uid: string) => {
+      if (reloadTimerRef.current !== null) {
+        return;
+      }
+      reloadTimerRef.current = window.setTimeout(() => {
+        reloadTimerRef.current = null;
+        void reloadAllData(uid, true);
+      }, 300);
+    },
+    [reloadAllData]
+  );
+
+  useEffect(() => {
     if (!userId) {
       return;
     }
@@ -165,8 +228,17 @@ export function DashboardPage() {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'tracked_files', filter: `user_id=eq.${userId}` },
-        () => {
-          void reloadAllData(userId);
+        (payload) => {
+          if (payload.eventType === 'UPDATE') {
+            const nextRow = payload.new as Partial<TrackedFile> | null | undefined;
+            if (nextRow?.id) {
+              const prevRow = filesRef.current.find((item) => item.id === nextRow.id);
+              if (prevRow && !hasVisibleFileChange(prevRow, nextRow)) {
+                return;
+              }
+            }
+          }
+          scheduleReload(userId);
         }
       )
       .on(
@@ -200,9 +272,13 @@ export function DashboardPage() {
       .subscribe();
 
     return () => {
+      if (reloadTimerRef.current !== null) {
+        window.clearTimeout(reloadTimerRef.current);
+        reloadTimerRef.current = null;
+      }
       void client.removeChannel(channel);
     };
-  }, [reloadAllData, userId]);
+  }, [scheduleReload, userId]);
 
   const handleOpenFile = useCallback(
     async (fileId: string) => {
@@ -278,7 +354,7 @@ export function DashboardPage() {
           (r) => r.status === 'updated' || r.status === 'error' || r.status === 'access_lost'
         );
         if (changed) {
-          await reloadAllData(userId);
+          await reloadAllData(userId, true);
           if (isMountedRef.current) {
             setWorkspaceRefreshSignal((prev) => prev + 1);
           }
