@@ -76,13 +76,10 @@ function clipText(value: string, maxLen = 400): string {
 }
 
 export async function gunzipBytes(input: Uint8Array): Promise<Uint8Array> {
-  const ds = new DecompressionStream('gzip');
-  const writer = ds.writable.getWriter();
   const copy = new Uint8Array(input.byteLength);
   copy.set(input);
-  await writer.write(copy);
-  await writer.close();
-  const buffer = await new Response(ds.readable).arrayBuffer();
+  const stream = new Blob([copy]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const buffer = await new Response(stream).arrayBuffer();
   return new Uint8Array(buffer);
 }
 
