@@ -33,7 +33,7 @@ async function fetchAccountData(userId: string): Promise<AccountFetchResult> {
       .maybeSingle(),
     supabase
       .from('google_connections')
-      .select('user_id, google_email, scopes, status, last_error, connected_at, updated_at')
+      .select('user_id, google_email, scopes, status, has_drive_readonly, last_error, connected_at, updated_at')
       .eq('user_id', userId)
       .maybeSingle()
   ]);

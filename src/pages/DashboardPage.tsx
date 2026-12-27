@@ -1,19 +1,12 @@
 import { useState } from 'react';
-import {
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  HardDrive,
-  RefreshCw,
-  ShieldCheck
-} from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AlertCircle, Clock, HardDrive, RefreshCw } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
+import { GoogleConnectCard } from '../components/GoogleConnectCard';
 import { useAuth } from '../hooks/useAuth';
-import { formatCurrentIST, formatIST } from '../lib/time';
+import { formatCurrentIST } from '../lib/time';
 
 export function DashboardPage() {
-  const { user, profile, googleConnection, accountNotice, refreshAccountData } = useAuth();
+  const { user, profile, accountNotice, refreshAccountData } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
 
   const greetingName =
@@ -21,8 +14,6 @@ export function DashboardPage() {
     (typeof user?.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : '') ||
     user?.email ||
     'there';
-
-  const isGoogleConnected = googleConnection?.status === 'connected';
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -62,34 +53,7 @@ export function DashboardPage() {
         )}
 
         <section className="card-grid" aria-label="Account overview">
-          <article className="surface-card">
-            <div className="card-title-row">
-              <ShieldCheck size={20} className="accent-icon" aria-hidden="true" />
-              <h2>Google Drive access</h2>
-            </div>
-
-            {isGoogleConnected ? (
-              <div className="status-badge status-ok">
-                <CheckCircle2 size={15} aria-hidden="true" />
-                <span>Connected: {googleConnection.google_email || 'Google account'}</span>
-              </div>
-            ) : (
-              <div className="status-badge status-warn">
-                <AlertCircle size={15} aria-hidden="true" />
-                <span>Not linked yet for background sync</span>
-              </div>
-            )}
-
-            <p className="card-body-text">
-              {isGoogleConnected
-                ? `Last updated ${formatIST(googleConnection.updated_at)}. Read-only access stays encrypted on the server.`
-                : 'Signing in confirms your account. Next we connect persistent read-only Google Drive access so changes are tracked even while DocWatch is closed.'}
-            </p>
-
-            <Link to="/settings" className="btn btn-secondary">
-              Open Settings
-            </Link>
-          </article>
+          <GoogleConnectCard returnTo="/" />
 
           <article className="surface-card">
             <div className="card-title-row">
@@ -118,11 +82,10 @@ export function DashboardPage() {
         </section>
 
         <section className="surface-card">
-          <h2>Phase 1 complete — what comes next</h2>
+          <h2>Phase 1 ready — next up: Phase 2</h2>
           <p className="card-body-text">
-            Once your database tables and server-side Google OAuth link are active, Phase 2 adds
-            pasting Google Docs/Sheets links, Drive Picker, 50 MB resumable uploads, file tabs, and
-            instant search.
+            Once Google Drive is connected and login is verified, Phase 2 adds pasting Google
+            Docs/Sheets links, Drive Picker, 50 MB resumable uploads, file tabs, and instant search.
           </p>
         </section>
       </div>

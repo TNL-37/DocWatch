@@ -14,6 +14,7 @@ export interface GoogleConnection {
   google_email: string | null;
   scopes: string[];
   status: GoogleConnectionStatus;
+  has_drive_readonly: boolean;
   last_error: string | null;
   connected_at: string | null;
   updated_at: string;
@@ -60,6 +61,7 @@ export function parseGoogleConnection(raw: unknown): GoogleConnection | null {
     google_email: nullableString(raw.google_email),
     scopes,
     status: parseConnectionStatus(raw.status),
+    has_drive_readonly: raw.has_drive_readonly === true,
     last_error: nullableString(raw.last_error),
     connected_at: nullableString(raw.connected_at),
     updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : ''

@@ -1,18 +1,13 @@
 import { useState } from 'react';
-import {
-  AlertCircle,
-  CheckCircle2,
-  LogOut,
-  ShieldCheck,
-  User as UserIcon
-} from 'lucide-react';
+import { LogOut, User as UserIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/AppShell';
+import { GoogleConnectCard } from '../components/GoogleConnectCard';
 import { useAuth } from '../hooks/useAuth';
 import { formatIST } from '../lib/time';
 
 export function SettingsPage() {
-  const { user, profile, googleConnection, signOut } = useAuth();
+  const { user, profile, signOut } = useAuth();
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
 
@@ -20,8 +15,6 @@ export function SettingsPage() {
   const providers = Array.isArray(providersRaw)
     ? providersRaw.filter((item): item is string => typeof item === 'string')
     : [];
-
-  const isGoogleConnected = googleConnection?.status === 'connected';
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -70,30 +63,7 @@ export function SettingsPage() {
           </ul>
         </section>
 
-        <section className="surface-card">
-          <div className="card-title-row">
-            <ShieldCheck size={20} className="accent-icon" aria-hidden="true" />
-            <h2>Google Drive persistent access</h2>
-          </div>
-
-          {isGoogleConnected ? (
-            <div className="status-badge status-ok">
-              <CheckCircle2 size={15} aria-hidden="true" />
-              <span>Connected ({googleConnection.google_email || 'Google account'})</span>
-            </div>
-          ) : (
-            <div className="status-badge status-warn">
-              <AlertCircle size={15} aria-hidden="true" />
-              <span>Pending setup in next step</span>
-            </div>
-          )}
-
-          <p className="card-body-text">
-            Your Google refresh token is never sent to the browser. Once linked via the secure
-            server endpoint, DocWatch encrypts it with AES-256-GCM inside a private database table
-            so background checks continue even after you sign out.
-          </p>
-        </section>
+        <GoogleConnectCard returnTo="/settings" />
 
         <section className="surface-card">
           <h2>Session</h2>
@@ -101,17 +71,19 @@ export function SettingsPage() {
             Signing out clears your session on this device. Your tracked files and version history
             remain stored securely under your account.
           </p>
-          <button
-            type="button"
-            className="btn btn-danger btn-icon-label"
-            onClick={() => {
-              void handleSignOut();
-            }}
-            disabled={signingOut}
-          >
-            <LogOut size={16} aria-hidden="true" />
-            <span>{signingOut ? 'Signing out...' : 'Sign out'}</span>
-          </button>
+          <div className="button-row">
+            <button
+              type="button"
+              className="btn btn-danger btn-icon-label"
+              onClick={() => {
+                void handleSignOut();
+              }}
+              disabled={signingOut}
+            >
+              <LogOut size={16} aria-hidden="true" />
+              <span>{signingOut ? 'Signing out...' : 'Sign out'}</span>
+            </button>
+          </div>
         </section>
       </div>
     </AppShell>
