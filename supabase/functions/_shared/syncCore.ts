@@ -13,6 +13,15 @@ import {
 import { encodeAndHashSnapshot, type FileSnapshot } from './snapshot.ts';
 import { evaluateWatchRulesAndNotify } from './watchlist.ts';
 
+function sameTimestamp(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) {
+    return false;
+  }
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  return Number.isFinite(ta) && Number.isFinite(tb) && ta === tb;
+}
+
 export interface SyncFileResult {
   fileId: string;
   title: string;
@@ -185,6 +194,24 @@ export async function syncTrackedFileById(
       status: 'access_lost',
       message: 'File is in Google Drive Trash.'
     };
+  }
+
+  const canFastSkipBinary =
+    fileRow.source_type === 'google_drive_other' &&
+    fileRow.status === 'active' &&
+    !fileRow.error_message &&
+    Boolean(fileRow.last_content_hash) &&
+    (fileRow.latest_version_number ?? 0) >= 1 &&
+    sameTimestamp(meta.modifiedTime, fileRow.last_remote_modified_at) &&
+    (!meta.headRevisionId ||
+      (Boolean(fileRow.last_revision_id) && meta.headRevisionId === fileRow.last_revision_id));
+
+  if (canFastSkipBinary) {
+    await adminClient
+      .from('tracked_files')
+      .update({ last_checked_at: nowIso })
+      .eq('id', fileId);
+    return { fileId, title: fileRow.title, status: 'unchanged' };
   }
 
   let snapshot: FileSnapshot;
