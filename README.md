@@ -188,7 +188,7 @@ Set user-managed secrets in **Supabase Dashboard -> Edge Functions -> Secrets** 
    - Add **Authorized redirect URI:**
      `https://<YOUR_PROJECT_REF>.supabase.co/functions/v1/google-oauth-callback`
    - Add **Authorized JavaScript origins:** `http://localhost:5173` and `https://<YOUR_VERCEL_DOMAIN>`.
-   - Set **TODO:** verify your OAuth consent screen publishing status, verification status, and test users (see Task A6).
+   - **Current OAuth status:** Publishing status is **Testing** (unverified for restricted drive.readonly). Only listed Test Users can connect, and Google typically expires refresh tokens after 7 days (requiring a reconnect). To avoid restricted-scope verification for public users, migrate to the non-restricted drive.file scope with Google Picker (planned as Task B1).
    - Put the Client ID and Client Secret in `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, and the Client ID in `VITE_GOOGLE_CLIENT_ID`.
 8. **Configure Supabase Auth URLs** (**Dashboard -> Authentication -> URL Configuration**):
    - Set **Site URL** to `https://<YOUR_VERCEL_DOMAIN>`.

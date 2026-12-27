@@ -181,7 +181,7 @@ export function GoogleConnectCard({ returnTo }: GoogleConnectCardProps) {
 
       <p className="card-body-text">
         {isConnected
-          ? `Connected ${formatIST(googleConnection.connected_at)}. Background checks stay active even after you sign out.`
+          ? `Connected ${formatIST(googleConnection.connected_at)}. Background checks stay active even after you sign out (while in Google Testing mode, you may need to reconnect every 7 days).`
           : 'Connect your Google account with read-only Drive access so DocWatch can open linked files and keep tracking changes after logout. Tokens stay encrypted on the server only.'}
       </p>
 
