@@ -3,12 +3,16 @@ import {
   AlertCircle,
   Bell,
   CheckCircle2,
+  Clock,
+  FileText,
   FolderOpen,
+  History,
   Link2,
   Loader2,
   Plus,
   RefreshCw,
   Search,
+  Sparkles,
   Upload,
   X
 } from 'lucide-react';
@@ -16,7 +20,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AddSourceModal, type ModalMode } from '../components/AddSourceModal';
 import { AlertsInbox } from '../components/AlertsInbox';
 import { AppShell } from '../components/AppShell';
-import { FileWorkspace } from '../components/FileWorkspace';
+import {
+  FileWorkspace,
+  type ActiveWorkspaceMeta,
+  type WorkspaceTab
+} from '../components/FileWorkspace';
 import { GoogleConnectCard } from '../components/GoogleConnectCard';
 import { SourceIcon } from '../components/SourceIcon';
 import { StorageMeter } from '../components/StorageMeter';
@@ -39,6 +47,7 @@ import {
 } from '../lib/watchApi';
 import '../styles/workspace.css';
 import '../styles/phase3.css';
+import '../styles/bento.css';
 import type { StorageUsage, TrackedFile, UserTab } from '../types/files';
 import type { WatchAlert } from '../types/watch';
 
@@ -135,6 +144,27 @@ export function DashboardPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [modalRequest, setModalRequest] = useState<ModalRequest | null>(null);
   const [workspaceRefreshSignal, setWorkspaceRefreshSignal] = useState(0);
+  const [fileFilter, setFileFilter] = useState<'all' | 'docs' | 'sheets' | 'uploads'>('all');
+  const [activeSubTab, setActiveSubTab] = useState<WorkspaceTab>('changes');
+  const [workspaceMeta, setWorkspaceMeta] = useState<ActiveWorkspaceMeta | null>(null);
+  const [alertsHighlight, setAlertsHighlight] = useState(false);
+  const alertsRailRef = useRef<HTMLDivElement | null>(null);
+  const topSearchRef = useRef<HTMLInputElement | null>(null);
+
+  const handleMetaChange = useCallback((meta: ActiveWorkspaceMeta) => {
+    setWorkspaceMeta(meta);
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        topSearchRef.current?.focus();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const googleConnected =
     googleConnection?.status === 'connected' && googleConnection.has_drive_readonly;
@@ -409,14 +439,41 @@ export function DashboardPage() {
 
   const filteredFiles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) {
-      return files;
-    }
     return files.filter((item) => {
+      if (fileFilter === 'docs') {
+        const isDoc =
+          item.source_type === 'google_doc' ||
+          item.source_type === 'upload_docx' ||
+          item.source_type === 'upload_pdf' ||
+          item.source_type === 'upload_txt';
+        if (!isDoc) return false;
+      } else if (fileFilter === 'sheets') {
+        const isSheet =
+          item.source_type === 'google_sheet' ||
+          item.source_type === 'upload_xlsx' ||
+          item.source_type === 'upload_csv';
+        if (!isSheet) return false;
+      } else if (fileFilter === 'uploads') {
+        if (item.access_mode !== 'uploaded') return false;
+      }
+
+      if (!q) {
+        return true;
+      }
       const hay = `${item.title} ${sourceTypeLabel(item.source_type)} ${accessModeLabel(item.access_mode)} ${item.status}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [files, searchQuery]);
+  }, [files, searchQuery, fileFilter]);
+
+  const unreadByFile = useMemo(() => {
+    const map = new Map<string, WatchAlert>();
+    for (const alert of alerts) {
+      if (!alert.is_read && !map.has(alert.file_id)) {
+        map.set(alert.file_id, alert);
+      }
+    }
+    return map;
+  }, [alerts]);
 
   const activeFile = useMemo(() => {
     const activeTab = tabs.find((t) => t.is_active);
@@ -470,21 +527,200 @@ export function DashboardPage() {
     });
   }
 
+  const currentMeta =
+    activeFile && workspaceMeta?.fileId === activeFile.id ? workspaceMeta : null;
+  const aiEntry = currentMeta?.latestAiChange ?? null;
+
+  function focusAlertsRail() {
+    setAlertsOpen(true);
+    if (alertsRailRef.current) {
+      alertsRailRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      setAlertsHighlight(true);
+      window.setTimeout(() => setAlertsHighlight(false), 1200);
+    }
+  }
+
+  const topBarCenter = activeFile ? (
+    <div role="tablist" aria-label="Workspace views" style={{ display: 'inline-flex', gap: '0.2rem' }}>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeSubTab === 'changes'}
+        className={
+          activeSubTab === 'changes' ? 'bento-pill-tab bento-pill-tab-active' : 'bento-pill-tab'
+        }
+        onClick={() => setActiveSubTab('changes')}
+      >
+        <Clock size={14} aria-hidden="true" />
+        <span>Activity</span>
+        {currentMeta && <span className="bento-pill-count">{currentMeta.changesCount}</span>}
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeSubTab === 'preview'}
+        className={
+          activeSubTab === 'preview' ? 'bento-pill-tab bento-pill-tab-active' : 'bento-pill-tab'
+        }
+        onClick={() => setActiveSubTab('preview')}
+      >
+        <FileText size={14} aria-hidden="true" />
+        <span>Content</span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeSubTab === 'alerts'}
+        className={
+          activeSubTab === 'alerts' ? 'bento-pill-tab bento-pill-tab-active' : 'bento-pill-tab'
+        }
+        onClick={() => setActiveSubTab('alerts')}
+      >
+        <Bell size={14} aria-hidden="true" />
+        <span>Alerts</span>
+        {currentMeta && currentMeta.activeWatchCount > 0 && (
+          <span className="bento-pill-count">{currentMeta.activeWatchCount}</span>
+        )}
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeSubTab === 'versions'}
+        className={
+          activeSubTab === 'versions' ? 'bento-pill-tab bento-pill-tab-active' : 'bento-pill-tab'
+        }
+        onClick={() => setActiveSubTab('versions')}
+      >
+        <History size={14} aria-hidden="true" />
+        <span>Versions</span>
+        {currentMeta && <span className="bento-pill-count">{currentMeta.versionsCount}</span>}
+      </button>
+    </div>
+  ) : null;
+
+  const topBarSearch = (
+    <div className="bento-top-search">
+      <Search size={14} className="bento-top-search-icon" aria-hidden="true" />
+      <input
+        ref={topSearchRef}
+        type="text"
+        className="bento-top-search-input"
+        placeholder="Search files... (Ctrl+K)"
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+        aria-label="Search tracked files"
+      />
+      {searchQuery && (
+        <button
+          type="button"
+          className="bento-top-search-clear"
+          onClick={() => setSearchQuery('')}
+          aria-label="Clear search"
+        >
+          <X size={13} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+
+  const topBarExtra = (
+    <>
+      <button
+        type="button"
+        className={hasLiveLinks ? 'bento-live-pill' : 'bento-live-pill bento-live-pill-idle'}
+        onClick={() => {
+          void handleCheckAllUpdates();
+        }}
+        disabled={syncingAll}
+        title="Check all Google Docs, Sheets, and Drive links for updates"
+      >
+        {syncingAll ? (
+          <Loader2 size={13} className="spin" aria-hidden="true" />
+        ) : hasLiveLinks ? (
+          <span className="dw-live-dot" aria-hidden="true" />
+        ) : (
+          <RefreshCw size={13} aria-hidden="true" />
+        )}
+        <span className="bento-live-pill-text">
+          {syncingAll ? 'Checking...' : hasLiveLinks ? 'Syncing Live (20s)' : 'Check updates'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        className="bento-add-btn"
+        onClick={() => openModal('link')}
+      >
+        <Plus size={15} aria-hidden="true" />
+        <span className="bento-add-label">Add Source</span>
+      </button>
+
+      <button
+        type="button"
+        className="bento-icon-btn"
+        onClick={focusAlertsRail}
+        aria-label={
+          unreadAlertsCount > 0
+            ? `Alerts (${unreadAlertsCount} unread)`
+            : 'Alerts'
+        }
+        title="Recent Alerts & Events"
+      >
+        <Bell size={16} aria-hidden="true" />
+        {unreadAlertsCount > 0 && (
+          <span className="bento-icon-badge">{unreadAlertsCount > 9 ? '9+' : unreadAlertsCount}</span>
+        )}
+      </button>
+    </>
+  );
+
   return (
-    <AppShell>
+    <AppShell
+      variant="bento"
+      topBarCenter={topBarCenter}
+      topBarSearch={topBarSearch}
+      topBarExtra={topBarExtra}
+    >
       <div className="dw-app">
-        <div className="dw-app-grid">
-          <aside className="dw-sidebar" aria-label="Your tracked files">
-            <div className="dw-sidebar-head">
-              <h2>Your files</h2>
-              <button
-                type="button"
-                className="dw-btn dw-btn-primary dw-btn-sm"
-                onClick={() => openModal('link')}
-              >
-                <Plus size={14} aria-hidden="true" />
-                <span>Add</span>
-              </button>
+        <div className="bento-grid">
+          <aside className="bento-sidebar" aria-label="Your tracked files">
+            <button
+              type="button"
+              className="bento-sidebar-cta"
+              onClick={() => openModal('link')}
+            >
+              <Plus size={15} aria-hidden="true" />
+              <span>Add Link / File</span>
+            </button>
+
+            <div className="bento-filter-pills" role="group" aria-label="Filter files by type">
+              {(['all', 'docs', 'sheets', 'uploads'] as const).map((key) => {
+                const label =
+                  key === 'all'
+                    ? 'All'
+                    : key === 'docs'
+                      ? 'Docs'
+                      : key === 'sheets'
+                        ? 'Sheets'
+                        : 'Uploads';
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={
+                      fileFilter === key
+                        ? 'bento-filter-pill bento-filter-pill-active'
+                        : 'bento-filter-pill'
+                    }
+                    onClick={() => setFileFilter(key)}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
 
             {files.length > 0 && (
@@ -493,10 +729,10 @@ export function DashboardPage() {
                 <input
                   type="text"
                   className="dw-search-input"
-                  placeholder="Search files..."
+                  placeholder="Filter list..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label="Search files"
+                  aria-label="Filter files"
                 />
                 {searchQuery && (
                   <button
@@ -511,6 +747,11 @@ export function DashboardPage() {
               </div>
             )}
 
+            <div className="bento-sidebar-label">
+              <span>Tracked Files</span>
+              <span className="dw-helper-text">{filteredFiles.length}</span>
+            </div>
+
             {loading ? (
               <div className="dw-empty-box dw-empty-compact">
                 <Loader2 size={18} className="spin" aria-hidden="true" />
@@ -519,21 +760,24 @@ export function DashboardPage() {
             ) : filteredFiles.length === 0 ? (
               <div className="dw-empty-box dw-empty-compact">
                 <p>
-                  {searchQuery.trim()
-                    ? `No match for "${searchQuery.trim()}".`
-                    : 'No files yet. Click Add to start watching a doc, sheet, or upload.'}
+                  {searchQuery.trim() || fileFilter !== 'all'
+                    ? 'No matching files.'
+                    : 'No files yet. Click Add Link / File to begin tracking.'}
                 </p>
               </div>
             ) : (
-              <div className="dw-file-list">
+              <div className="bento-file-list">
                 {filteredFiles.map((item) => {
                   const isActive = activeFile?.id === item.id;
+                  const unreadAlert = unreadByFile.get(item.id);
                   const showStatusDot = item.status !== 'active';
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      className={isActive ? 'dw-file-row dw-file-row-active' : 'dw-file-row'}
+                      className={
+                        isActive ? 'bento-file-card bento-file-card-active' : 'bento-file-card'
+                      }
                       onClick={() => {
                         void handleOpenFile(item.id);
                       }}
@@ -550,52 +794,34 @@ export function DashboardPage() {
                               aria-hidden="true"
                             />
                           )}
-                          <span>{sourceTypeLabel(item.source_type)}</span>
-                          <span>·</span>
                           <span>{formatRelativeTime(item.last_synced_at || item.updated_at)}</span>
                         </span>
                       </div>
+                      {unreadAlert ? (
+                        <span
+                          className="bento-file-badge bento-file-badge-alert"
+                          title={unreadAlert.title}
+                        >
+                          {unreadAlert.location ? unreadAlert.location.slice(0, 8) : 'Alert'}
+                        </span>
+                      ) : item.latest_version_number > 0 ? (
+                        <span
+                          className={
+                            isActive
+                              ? 'bento-file-badge bento-file-badge-ok'
+                              : 'bento-file-badge'
+                          }
+                        >
+                          v{item.latest_version_number}
+                        </span>
+                      ) : null}
                     </button>
                   );
                 })}
               </div>
             )}
 
-            <div className="dw-sidebar-footer">
-              <div className="dw-sidebar-tools">
-                <button
-                  type="button"
-                  className={alertsOpen ? 'dw-tool-btn dw-tool-btn-active' : 'dw-tool-btn'}
-                  onClick={() => setAlertsOpen((prev) => !prev)}
-                >
-                  <Bell size={14} aria-hidden="true" />
-                  <span>Alerts</span>
-                  {unreadAlertsCount > 0 && (
-                    <span className="dw-unread-badge">{unreadAlertsCount}</span>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  className="dw-tool-btn"
-                  onClick={() => {
-                    void handleCheckAllUpdates();
-                  }}
-                  disabled={syncingAll}
-                  title="Check all Google Docs, Sheets, and Drive links for new edits"
-                >
-                  <RefreshCw size={14} className={syncingAll ? 'spin' : undefined} aria-hidden="true" />
-                  <span>{syncingAll ? 'Checking...' : 'Check updates'}</span>
-                </button>
-              </div>
-
-              {hasLiveLinks && (
-                <p className="dw-auto-check-hint" role="status">
-                  <span className="dw-live-dot" aria-hidden="true" />
-                  <span>Auto-checks every 20s while open</span>
-                </p>
-              )}
-
+            <div className="bento-sidebar-footer">
               <StorageMeter usage={storageUsage} loading={storageLoading} error={storageError} />
             </div>
           </aside>
@@ -644,29 +870,7 @@ export function DashboardPage() {
             )}
 
             {alertsOpen && userId && (
-              <AlertsInbox
-                alerts={alerts}
-                unreadCount={unreadAlertsCount}
-                onClose={() => setAlertsOpen(false)}
-                onOpenAlert={(alert) => {
-                  setAlertsOpen(false);
-                  if (!alert.is_read) {
-                    setAlerts((prev) =>
-                      prev.map((item) => (item.id === alert.id ? { ...item, is_read: true } : item))
-                    );
-                    void markAlertRead(userId, alert.id).catch(() => undefined);
-                  }
-                  void handleOpenFile(alert.file_id);
-                }}
-                onMarkAllRead={() => {
-                  setAlerts((prev) => prev.map((item) => ({ ...item, is_read: true })));
-                  void markAllAlertsRead(userId).catch(() => undefined);
-                }}
-                onDeleteAlert={(alertId) => {
-                  setAlerts((prev) => prev.filter((item) => item.id !== alertId));
-                  void deleteWatchAlert(userId, alertId).catch(() => undefined);
-                }}
-              />
+              <div style={{ display: 'none' }} aria-hidden="true" />
             )}
 
             {activeFile && userId ? (
@@ -675,6 +879,9 @@ export function DashboardPage() {
                 userId={userId}
                 file={activeFile}
                 refreshSignal={workspaceRefreshSignal}
+                activeSubTab={activeSubTab}
+                onSubTabChange={setActiveSubTab}
+                onMetaChange={handleMetaChange}
                 onRenamed={(updated) => {
                   setFiles((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
                   setToastNotice(`Renamed to "${updated.title}".`);
@@ -683,6 +890,7 @@ export function DashboardPage() {
                   setFiles((prev) => prev.filter((item) => item.id !== removedId));
                   setTabs((prev) => prev.filter((tab) => tab.file_id !== removedId));
                   setAlerts((prev) => prev.filter((alert) => alert.file_id !== removedId));
+                  setWorkspaceMeta(null);
                   setToastNotice('Stopped tracking and removed stored history.');
                   if (userId) {
                     void reloadAllData(userId);
@@ -748,6 +956,92 @@ export function DashboardPage() {
               </div>
             )}
           </main>
+
+          <aside className="bento-right-rail" aria-label="AI summary and recent alerts">
+            <section className="bento-ai-card" aria-label="AI Change Summary">
+              <div className="bento-ai-head">
+                <Sparkles size={16} style={{ color: 'var(--dw-accent)' }} aria-hidden="true" />
+                <h2>AI Change Summary</h2>
+              </div>
+
+              {!activeFile ? (
+                <p className="bento-ai-body">
+                  Select any tracked file to view its latest plain-English Gemini change summary and diff highlights.
+                </p>
+              ) : aiEntry && aiEntry.ai_status === 'completed' && aiEntry.ai_summary ? (
+                <>
+                  <p className="bento-ai-sub">
+                    Summarized via {aiEntry.ai_model || 'gemini-3.5-flash-lite'} ·{' '}
+                    {formatIST(aiEntry.changed_at || aiEntry.detected_at)}
+                  </p>
+                  <p className="bento-ai-body">{aiEntry.ai_summary}</p>
+                  <div className="bento-ai-chips">
+                    {currentMeta && currentMeta.addedCount > 0 && (
+                      <span className="dw-badge dw-badge-ok">
+                        +{currentMeta.addedCount} additions
+                      </span>
+                    )}
+                    {currentMeta && currentMeta.removedCount > 0 && (
+                      <span className="dw-badge dw-badge-danger">
+                        -{currentMeta.removedCount} removals
+                      </span>
+                    )}
+                    {activeFile.latest_version_number > 0 && (
+                      <span className="dw-badge">v{activeFile.latest_version_number}</span>
+                    )}
+                  </div>
+                </>
+              ) : aiEntry && (aiEntry.ai_status === 'pending' || aiEntry.ai_status === 'batched') ? (
+                <div className="dw-hub-actions" style={{ gap: '0.45rem' }}>
+                  <Loader2 size={15} className="spin" aria-hidden="true" />
+                  <p className="bento-ai-body">Summarizing recent edits...</p>
+                </div>
+              ) : aiEntry && aiEntry.ai_status === 'failed' ? (
+                <p className="bento-ai-body">
+                  {aiEntry.ai_error || 'Could not generate an AI summary for the latest batch.'}
+                </p>
+              ) : (
+                <p className="bento-ai-body">
+                  No AI summary yet for <strong>{activeFile.title}</strong>. Summaries generate automatically in 2-minute batches whenever edits are detected.
+                </p>
+              )}
+            </section>
+
+            <div
+              ref={alertsRailRef}
+              className={
+                alertsHighlight
+                  ? 'bento-rail-alerts bento-rail-alerts-flash'
+                  : 'bento-rail-alerts'
+              }
+            >
+              {userId && (
+                <AlertsInbox
+                  variant="rail"
+                  alerts={alerts}
+                  unreadCount={unreadAlertsCount}
+                  onOpenAlert={(alert) => {
+                    if (!alert.is_read) {
+                      setAlerts((prev) =>
+                        prev.map((item) => (item.id === alert.id ? { ...item, is_read: true } : item))
+                      );
+                      void markAlertRead(userId, alert.id).catch(() => undefined);
+                    }
+                    setActiveSubTab('changes');
+                    void handleOpenFile(alert.file_id);
+                  }}
+                  onMarkAllRead={() => {
+                    setAlerts((prev) => prev.map((item) => ({ ...item, is_read: true })));
+                    void markAllAlertsRead(userId).catch(() => undefined);
+                  }}
+                  onDeleteAlert={(alertId) => {
+                    setAlerts((prev) => prev.filter((item) => item.id !== alertId));
+                    void deleteWatchAlert(userId, alertId).catch(() => undefined);
+                  }}
+                />
+              )}
+            </div>
+          </aside>
         </div>
 
         {modalRequest && userId && (

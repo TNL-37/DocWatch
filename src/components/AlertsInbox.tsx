@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { CheckCheck, Trash2, X } from 'lucide-react';
 import { formatIST } from '../lib/time';
 import '../styles/phase3.css';
@@ -9,7 +10,8 @@ interface AlertsInboxProps {
   onOpenAlert: (alert: WatchAlert) => void;
   onMarkAllRead: () => void;
   onDeleteAlert: (alertId: string) => void;
-  onClose: () => void;
+  onClose?: () => void;
+  variant?: 'panel' | 'rail';
 }
 
 function formatAlertBadge(ruleType: string): string {
@@ -35,39 +37,80 @@ export function AlertsInbox({
   onOpenAlert,
   onMarkAllRead,
   onDeleteAlert,
-  onClose
+  onClose,
+  variant = 'panel'
 }: AlertsInboxProps) {
+  const [filterMode, setFilterMode] = useState<'all' | 'unread'>('all');
+  const visibleAlerts =
+    filterMode === 'unread' ? alerts.filter((alert) => !alert.is_read) : alerts;
+
   return (
-    <section className="dw-alerts-panel" aria-label="Recent alerts">
+    <section className="dw-alerts-panel" aria-label="Recent alerts and events">
       <div className="dw-alerts-head">
         <h2>
-          Recent alerts{unreadCount > 0 ? ` (${unreadCount} new)` : ''}
+          {variant === 'rail' ? 'Recent Alerts & Events' : 'Recent alerts'}
+          {unreadCount > 0 ? ` (${unreadCount})` : ''}
         </h2>
         <div className="dw-hub-actions">
+          <div className="bento-alerts-filter" role="group" aria-label="Filter alerts">
+            <button
+              type="button"
+              className={
+                filterMode === 'all' ? 'bento-alerts-filter-btn active' : 'bento-alerts-filter-btn'
+              }
+              onClick={() => setFilterMode('all')}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              className={
+                filterMode === 'unread'
+                  ? 'bento-alerts-filter-btn active'
+                  : 'bento-alerts-filter-btn'
+              }
+              onClick={() => setFilterMode('unread')}
+            >
+              Unread
+            </button>
+          </div>
+
           {unreadCount > 0 && (
-            <button type="button" className="dw-btn dw-btn-secondary dw-btn-sm" onClick={onMarkAllRead}>
+            <button
+              type="button"
+              className="dw-btn dw-btn-ghost dw-btn-sm"
+              onClick={onMarkAllRead}
+              title="Mark all alerts read"
+            >
               <CheckCheck size={14} aria-hidden="true" />
-              <span>Mark all read</span>
+              {variant === 'panel' && <span>Mark all read</span>}
             </button>
           )}
-          <button
-            type="button"
-            className="dw-btn dw-btn-ghost dw-btn-icon"
-            onClick={onClose}
-            aria-label="Close alerts"
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
+
+          {onClose && (
+            <button
+              type="button"
+              className="dw-btn dw-btn-ghost dw-btn-icon"
+              onClick={onClose}
+              aria-label="Close alerts"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 
-      {alerts.length === 0 ? (
-        <div className="dw-empty-box" style={{ padding: '1rem' }}>
-          <p>No alerts yet. When a tracked file changes or triggers a keyword alert, it will appear here.</p>
+      {visibleAlerts.length === 0 ? (
+        <div className="dw-empty-box" style={{ padding: '0.9rem' }}>
+          <p>
+            {filterMode === 'unread'
+              ? 'No unread alerts right now.'
+              : 'No alerts yet. Edits and keyword matches will appear here.'}
+          </p>
         </div>
       ) : (
         <div className="dw-alerts-list">
-          {alerts.map((alert) => (
+          {visibleAlerts.map((alert) => (
             <div
               key={alert.id}
               className={alert.is_read ? 'dw-alert-row' : 'dw-alert-row dw-alert-row-unread'}
@@ -78,7 +121,11 @@ export function AlertsInbox({
                 onClick={() => onOpenAlert(alert)}
               >
                 <div className="dw-badges-row" style={{ marginTop: 0 }}>
-                  <span className={alert.rule_type === 'file_change' ? 'dw-badge' : 'dw-badge dw-badge-info'}>
+                  <span
+                    className={
+                      alert.rule_type === 'file_change' ? 'dw-badge' : 'dw-badge dw-badge-info'
+                    }
+                  >
                     {formatAlertBadge(alert.rule_type)}
                   </span>
                   {alert.location && <span className="dw-badge">{alert.location}</span>}

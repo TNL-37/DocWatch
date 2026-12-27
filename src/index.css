@@ -962,3 +962,158 @@ body {
   background: var(--dw-accent-bg);
   color: var(--dw-accent-text);
 }
+
+/* DOCWATCH_OPTION4_BENTO_TOKENS */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --dw-bg: #f4f5fb;
+    --dw-surface: #ffffff;
+    --dw-surface-soft: #f8f9fe;
+    --dw-surface-elevated: #f1f3fb;
+    --dw-surface-hover: #eaedf8;
+    --dw-border: #e5e8f2;
+    --dw-border-strong: #d0d5e6;
+    --dw-text: #0f172a;
+    --dw-text-secondary: #334155;
+    --dw-muted: #64748b;
+    --dw-accent: #6366f1;
+    --dw-accent-hover: #4f46e5;
+    --dw-accent-text: #5b21b6;
+    --dw-accent-bg: #f2f0ff;
+    --dw-accent-border: #dcd6fe;
+    --dw-accent-gradient: linear-gradient(135deg, #6366f1 0%, #7c3aed 100%);
+    --dw-brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 52%, #06b6d4 100%);
+    --dw-ai-bg: linear-gradient(180deg, #f6f4ff 0%, #ffffff 42%);
+    --dw-ai-border: #d8d0fe;
+    --dw-topbar-bg: rgba(255, 255, 255, 0.86);
+    --dw-ok-text: #047857;
+    --dw-ok-bg: #ecfdf5;
+    --dw-ok-border: #a7f3d0;
+    --dw-warn-text: #92400e;
+    --dw-warn-bg: #fffbeb;
+    --dw-warn-border: #fde68a;
+    --dw-danger-text: #b91c1c;
+    --dw-danger-bg: #fef2f2;
+    --dw-danger-border: #fecaca;
+    --dw-diff-del-bg: #feecec;
+    --dw-diff-del-text: #991b1b;
+    --dw-diff-del-border: #f8b4b4;
+    --dw-diff-add-bg: #e6f9f0;
+    --dw-diff-add-text: #065f46;
+    --dw-diff-add-border: #86efac;
+    --dw-shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.04);
+    --dw-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06);
+    --dw-shadow-bento: 0 4px 20px rgba(30, 41, 59, 0.05);
+    --accent-strong: #4f46e5;
+  }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --dw-bg: #f4f5fb;
+  --dw-surface: #ffffff;
+  --dw-surface-soft: #f8f9fe;
+  --dw-surface-elevated: #f1f3fb;
+  --dw-surface-hover: #eaedf8;
+  --dw-border: #e5e8f2;
+  --dw-border-strong: #d0d5e6;
+  --dw-text: #0f172a;
+  --dw-text-secondary: #334155;
+  --dw-muted: #64748b;
+  --dw-accent: #6366f1;
+  --dw-accent-hover: #4f46e5;
+  --dw-accent-text: #5b21b6;
+  --dw-accent-bg: #f2f0ff;
+  --dw-accent-border: #dcd6fe;
+  --dw-accent-gradient: linear-gradient(135deg, #6366f1 0%, #7c3aed 100%);
+  --dw-brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 52%, #06b6d4 100%);
+  --dw-ai-bg: linear-gradient(180deg, #f6f4ff 0%, #ffffff 42%);
+  --dw-ai-border: #d8d0fe;
+  --dw-topbar-bg: rgba(255, 255, 255, 0.86);
+  --dw-ok-text: #047857;
+  --dw-ok-bg: #ecfdf5;
+  --dw-ok-border: #a7f3d0;
+  --dw-warn-text: #92400e;
+  --dw-warn-bg: #fffbeb;
+  --dw-warn-border: #fde68a;
+  --dw-danger-text: #b91c1c;
+  --dw-danger-bg: #fef2f2;
+  --dw-danger-border: #fecaca;
+  --dw-diff-del-bg: #feecec;
+  --dw-diff-del-text: #991b1b;
+  --dw-diff-del-border: #f8b4b4;
+  --dw-diff-add-bg: #e6f9f0;
+  --dw-diff-add-text: #065f46;
+  --dw-diff-add-border: #86efac;
+  --dw-shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.04);
+  --dw-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06);
+  --dw-shadow-bento: 0 4px 20px rgba(30, 41, 59, 0.05);
+  --accent-strong: #4f46e5;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --dw-bg: #0b0f1d;
+  --dw-surface: #121829;
+  --dw-surface-soft: #0f1525;
+  --dw-surface-elevated: #192238;
+  --dw-surface-hover: #212c47;
+  --dw-border: rgba(148, 163, 184, 0.14);
+  --dw-border-strong: rgba(148, 163, 184, 0.28);
+  --dw-text: #f1f5f9;
+  --dw-text-secondary: #cbd5e1;
+  --dw-muted: #94a3b8;
+  --dw-accent: #7c3aed;
+  --dw-accent-hover: #8b5cf6;
+  --dw-accent-text: #c4b5fd;
+  --dw-accent-bg: rgba(124, 58, 237, 0.18);
+  --dw-accent-border: rgba(139, 92, 246, 0.36);
+  --dw-accent-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  --dw-brand-gradient: linear-gradient(135deg, #818cf8 0%, #a78bfa 52%, #22d3ee 100%);
+  --dw-ai-bg: linear-gradient(180deg, rgba(99, 102, 241, 0.14) 0%, #121829 50%);
+  --dw-ai-border: rgba(129, 140, 248, 0.36);
+  --dw-topbar-bg: rgba(14, 19, 34, 0.84);
+  --dw-ok-text: #6ee7b7;
+  --dw-ok-bg: rgba(16, 185, 129, 0.14);
+  --dw-ok-border: rgba(52, 211, 153, 0.32);
+  --dw-warn-text: #fcd34d;
+  --dw-warn-bg: rgba(245, 158, 11, 0.14);
+  --dw-warn-border: rgba(251, 191, 36, 0.32);
+  --dw-danger-text: #fca5a5;
+  --dw-danger-bg: rgba(239, 68, 68, 0.15);
+  --dw-danger-border: rgba(248, 113, 113, 0.34);
+  --dw-diff-del-bg: rgba(239, 68, 68, 0.16);
+  --dw-diff-del-text: #fecaca;
+  --dw-diff-del-border: rgba(248, 113, 113, 0.3);
+  --dw-diff-add-bg: rgba(16, 185, 129, 0.16);
+  --dw-diff-add-text: #a7f3d0;
+  --dw-diff-add-border: rgba(52, 211, 153, 0.3);
+  --dw-shadow-sm: 0 2px 8px rgba(2, 6, 23, 0.32);
+  --dw-shadow-md: 0 12px 30px rgba(2, 6, 23, 0.44);
+  --dw-shadow-bento: 0 8px 28px rgba(2, 6, 23, 0.42);
+  --accent-strong: #6366f1;
+}
+
+.top-bar {
+  background: var(--dw-topbar-bg);
+  border-bottom: 1px solid var(--dw-border);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.logo-mark {
+  background: var(--dw-brand-gradient);
+  color: #ffffff;
+  border-radius: 11px;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.28);
+}
+
+.app-shell-bento .top-bar-inner {
+  max-width: 1620px;
+  gap: 0.75rem;
+}
+
+.app-shell-bento .main-content {
+  max-width: 1620px;
+  padding: 1rem max(1rem, env(safe-area-inset-right)) 1.5rem max(1rem, env(safe-area-inset-left));
+}

@@ -1,24 +1,39 @@
 import { useState } from 'react';
-import { AlertCircle, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { AlertCircle, ChevronDown, ChevronUp, Download, Loader2 } from 'lucide-react';
 import { fetchFullDiff } from '../lib/watchApi';
 import '../styles/phase3.css';
 import { parseDiffPayload, type DiffPayload } from '../types/watch';
+
+type DiffViewMode = 'split' | 'unified' | 'compact';
 
 interface DiffDetailViewProps {
   changeId: string;
   inlineDiffJson: Record<string, unknown>;
   diffStoragePath: string | null;
   defaultExpanded?: boolean;
+  title?: string;
+  leftLabel?: string;
+  rightLabel?: string;
+  statsSummary?: string;
+  onDownloadOriginal?: () => void;
+  downloadingOriginal?: boolean;
 }
 
 export function DiffDetailView({
   changeId,
   inlineDiffJson,
   diffStoragePath,
-  defaultExpanded = false
+  defaultExpanded = false,
+  title,
+  leftLabel = 'Previous',
+  rightLabel = 'Updated',
+  statsSummary,
+  onDownloadOriginal,
+  downloadingOriginal = false
 }: DiffDetailViewProps) {
   const initialPayload = parseDiffPayload(inlineDiffJson);
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const [viewMode, setViewMode] = useState<DiffViewMode>('split');
   const [fullPayload, setFullPayload] = useState<DiffPayload | null>(null);
   const [loadingFull, setLoadingFull] = useState(false);
   const [fullError, setFullError] = useState<string | null>(null);
@@ -52,39 +67,198 @@ export function DiffDetailView({
     }
   }
 
+  if (!expanded) {
+    return (
+      <div className="dw-diff-shell">
+        <button
+          type="button"
+          className="dw-diff-toggle"
+          onClick={() => setExpanded(true)}
+        >
+          <ChevronDown size={14} aria-hidden="true" />
+          <span>View exact diff ({activePayload.totalEntries})</span>
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="dw-diff-shell">
-      <button
-        type="button"
-        className="dw-diff-toggle"
-        onClick={() => setExpanded((prev) => !prev)}
-      >
-        {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
-        <span>
-          {expanded ? 'Hide exact diff' : `View exact diff (${activePayload.totalEntries})`}
-        </span>
-      </button>
+    <div className="bento-diff-card">
+      <div className="bento-diff-bar">
+        <div className="dw-hub-actions" style={{ gap: '0.45rem' }}>
+          <button
+            type="button"
+            className="dw-btn dw-btn-ghost dw-btn-icon"
+            onClick={() => setExpanded(false)}
+            aria-label="Hide exact diff"
+            title="Hide exact diff"
+            style={{ width: 28, height: 28 }}
+          >
+            <ChevronUp size={15} aria-hidden="true" />
+          </button>
+          <h3 className="bento-diff-title">
+            {title || `Exact Diff (${activePayload.totalEntries})`}
+          </h3>
+        </div>
 
-      {expanded && (
-        <div className="dw-diff-list">
-          {activePayload.note && (
-            <p className="dw-timeline-text">{activePayload.note}</p>
-          )}
-
-          {activePayload.kind === 'spreadsheet' && activePayload.addedSheets.length > 0 && (
-            <div className="dw-diff-row dw-diff-added">
-              <div className="dw-diff-meta">Added tabs</div>
-              <div>{activePayload.addedSheets.join(', ')}</div>
+        <div className="bento-diff-controls">
+          {hasEntries && (
+            <div className="bento-seg-group" role="group" aria-label="Diff view mode">
+              <button
+                type="button"
+                className={
+                  viewMode === 'split' ? 'bento-seg-btn bento-seg-btn-active' : 'bento-seg-btn'
+                }
+                onClick={() => setViewMode('split')}
+              >
+                Split View
+              </button>
+              <button
+                type="button"
+                className={
+                  viewMode === 'unified' ? 'bento-seg-btn bento-seg-btn-active' : 'bento-seg-btn'
+                }
+                onClick={() => setViewMode('unified')}
+              >
+                Unified
+              </button>
+              <button
+                type="button"
+                className={
+                  viewMode === 'compact' ? 'bento-seg-btn bento-seg-btn-active' : 'bento-seg-btn'
+                }
+                onClick={() => setViewMode('compact')}
+              >
+                Changes Only
+              </button>
             </div>
           )}
 
-          {activePayload.kind === 'spreadsheet' && activePayload.removedSheets.length > 0 && (
-            <div className="dw-diff-row dw-diff-removed">
-              <div className="dw-diff-meta">Removed tabs</div>
-              <div>{activePayload.removedSheets.join(', ')}</div>
+          {onDownloadOriginal && (
+            <button
+              type="button"
+              className="dw-btn dw-btn-secondary dw-btn-sm"
+              onClick={onDownloadOriginal}
+              disabled={downloadingOriginal}
+            >
+              <Download size={13} aria-hidden="true" />
+              <span>Download Original</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {activePayload.note && (
+        <p className="dw-timeline-text" style={{ padding: '0.6rem 0.9rem 0' }}>
+          {activePayload.note}
+        </p>
+      )}
+
+      {activePayload.kind === 'spreadsheet' && hasSheetMeta && (
+        <div className="bento-compact-list" style={{ paddingBottom: 0 }}>
+          {activePayload.addedSheets.length > 0 && (
+            <div className="bento-compact-item bento-compact-add">
+              <strong>Added tabs:</strong> {activePayload.addedSheets.join(', ')}
             </div>
           )}
+          {activePayload.removedSheets.length > 0 && (
+            <div className="bento-compact-item bento-compact-del">
+              <strong>Removed tabs:</strong> {activePayload.removedSheets.join(', ')}
+            </div>
+          )}
+        </div>
+      )}
 
+      {hasEntries && viewMode === 'split' && (
+        <div className="bento-split-grid">
+          <div className="bento-split-col-head bento-split-col-head-left">{leftLabel}</div>
+          <div className="bento-split-col-head">{rightLabel}</div>
+
+          {activePayload.kind === 'text' &&
+            activePayload.entries.map((entry) => {
+              const loc = entry.page ? `P.${entry.page}` : `#${entry.index}`;
+              const hasBefore = entry.before !== undefined;
+              const hasAfter = entry.after !== undefined;
+              return (
+                <div
+                  key={`${entry.kind}-${entry.index}-${entry.blockType}-${entry.page ?? 0}-${(entry.before ?? entry.after ?? '').slice(0, 32)}`}
+                  className="bento-split-row"
+                >
+                  <div
+                    className={
+                      hasBefore
+                        ? 'bento-split-cell bento-split-cell-left bento-split-cell-del'
+                        : 'bento-split-cell bento-split-cell-left bento-split-cell-empty'
+                    }
+                  >
+                    <span className="bento-diff-tag">{loc}</span>
+                    {hasBefore ? entry.before || '(empty)' : '—'}
+                  </div>
+                  <div
+                    className={
+                      hasAfter
+                        ? 'bento-split-cell bento-split-cell-add'
+                        : 'bento-split-cell bento-split-cell-empty'
+                    }
+                  >
+                    <span className="bento-diff-tag">{loc}</span>
+                    {hasAfter ? entry.after || '(empty)' : '—'}
+                  </div>
+                </div>
+              );
+            })}
+
+          {activePayload.kind === 'spreadsheet' &&
+            activePayload.entries.map((entry) => {
+              const refLabel = `${entry.sheetTitle}!${entry.cellRef}`;
+              const beforeText =
+                entry.kind === 'formula_changed'
+                  ? `${entry.oldFormula || '(value)'}${entry.oldValue ? ` → ${entry.oldValue}` : ''}`
+                  : entry.oldValue !== undefined
+                    ? entry.oldValue || '(empty)'
+                    : null;
+              const afterText =
+                entry.kind === 'formula_changed'
+                  ? `${entry.newFormula || '(value)'}${entry.newValue ? ` → ${entry.newValue}` : ''}`
+                  : entry.newValue !== undefined
+                    ? entry.newValue || '(empty)'
+                    : null;
+
+              return (
+                <div
+                  key={`${entry.sheetTitle}-${entry.cellRef}-${entry.row}-${entry.col}-${entry.kind}`}
+                  className="bento-split-row"
+                >
+                  <div
+                    className={
+                      beforeText !== null
+                        ? 'bento-split-cell bento-split-cell-left bento-split-cell-del'
+                        : 'bento-split-cell bento-split-cell-left bento-split-cell-empty'
+                    }
+                  >
+                    <span className="bento-diff-tag">{refLabel}</span>
+                    {beforeText !== null ? beforeText : '—'}
+                  </div>
+                  <div
+                    className={
+                      afterText !== null
+                        ? 'bento-split-cell bento-split-cell-add'
+                        : 'bento-split-cell bento-split-cell-empty'
+                    }
+                  >
+                    <span className="bento-diff-tag">
+                      {entry.kind === 'formula_changed' ? `fx ${refLabel}` : refLabel}
+                    </span>
+                    {afterText !== null ? afterText : '—'}
+                  </div>
+                </div>
+              );
+            })}
+        </div>
+      )}
+
+      {hasEntries && viewMode === 'unified' && (
+        <div className="dw-diff-list" style={{ borderRadius: 0, border: 0 }}>
           {activePayload.kind === 'text' &&
             activePayload.entries.map((entry) => (
               <div
@@ -96,12 +270,8 @@ export function DiffDetailView({
                   <span>{entry.page ? `Page ${entry.page}` : `Block #${entry.index}`}</span>
                   <span>{entry.blockType}</span>
                 </div>
-                {entry.before !== undefined && (
-                  <p className="dw-diff-before">{entry.before}</p>
-                )}
-                {entry.after !== undefined && (
-                  <p className="dw-diff-after">{entry.after}</p>
-                )}
+                {entry.before !== undefined && <p className="dw-diff-before">{entry.before}</p>}
+                {entry.after !== undefined && <p className="dw-diff-after">{entry.after}</p>}
               </div>
             ))}
 
@@ -112,7 +282,9 @@ export function DiffDetailView({
                 className={`dw-diff-row dw-diff-${entry.kind}`}
               >
                 <div className="dw-diff-meta">
-                  <span>{entry.kind === 'formula_changed' ? 'FORMULA' : entry.kind.toUpperCase()}</span>
+                  <span>
+                    {entry.kind === 'formula_changed' ? 'FORMULA' : entry.kind.toUpperCase()}
+                  </span>
                   <span>
                     {entry.sheetTitle}!{entry.cellRef}
                   </span>
@@ -138,39 +310,101 @@ export function DiffDetailView({
                 )}
               </div>
             ))}
+        </div>
+      )}
 
+      {hasEntries && viewMode === 'compact' && (
+        <div className="bento-compact-list">
+          {activePayload.kind === 'text' &&
+            activePayload.entries.map((entry) => {
+              const cls =
+                entry.kind === 'added'
+                  ? 'bento-compact-item bento-compact-add'
+                  : entry.kind === 'removed'
+                    ? 'bento-compact-item bento-compact-del'
+                    : 'bento-compact-item';
+              return (
+                <div
+                  key={`${entry.kind}-${entry.index}-${entry.blockType}-${entry.page ?? 0}-${(entry.before ?? entry.after ?? '').slice(0, 32)}`}
+                  className={cls}
+                >
+                  <span className="bento-diff-tag">{entry.kind}</span>
+                  <strong>{entry.page ? `Page ${entry.page}` : `Block #${entry.index}`}</strong>
+                  <span>
+                    {entry.kind === 'edited'
+                      ? `"${(entry.before ?? '').slice(0, 90)}" → "${(entry.after ?? '').slice(0, 90)}"`
+                      : (entry.after ?? entry.before ?? '').slice(0, 140)}
+                  </span>
+                </div>
+              );
+            })}
+
+          {activePayload.kind === 'spreadsheet' &&
+            activePayload.entries.map((entry) => {
+              const cls =
+                entry.kind === 'added'
+                  ? 'bento-compact-item bento-compact-add'
+                  : entry.kind === 'removed'
+                    ? 'bento-compact-item bento-compact-del'
+                    : 'bento-compact-item';
+              return (
+                <div
+                  key={`${entry.sheetTitle}-${entry.cellRef}-${entry.row}-${entry.col}-${entry.kind}`}
+                  className={cls}
+                >
+                  <span className="bento-diff-tag">
+                    {entry.kind === 'formula_changed' ? 'formula' : entry.kind}
+                  </span>
+                  <strong>
+                    {entry.sheetTitle}!{entry.cellRef}
+                  </strong>
+                  <span>
+                    {entry.kind === 'formula_changed'
+                      ? `${entry.oldFormula || entry.oldValue || '(empty)'} → ${entry.newFormula || entry.newValue || '(empty)'}`
+                      : entry.kind === 'added'
+                        ? entry.newValue || '(empty)'
+                        : entry.kind === 'removed'
+                          ? entry.oldValue || '(empty)'
+                          : `${entry.oldValue || '(empty)'} → ${entry.newValue || '(empty)'}`}
+                  </span>
+                </div>
+              );
+            })}
+        </div>
+      )}
+
+      {(statsSummary || (activePayload.truncated && diffStoragePath)) && (
+        <div className="bento-diff-footer">
+          <span>{statsSummary || `${activePayload.totalEntries} diff entries`}</span>
           {activePayload.truncated && diffStoragePath && !fullPayload && (
-            <div className="dw-hub-actions">
-              <button
-                type="button"
-                className="dw-btn dw-btn-secondary dw-btn-sm"
-                onClick={() => {
-                  void handleLoadFull();
-                }}
-                disabled={loadingFull}
-              >
-                {loadingFull ? <Loader2 size={14} className="spin" aria-hidden="true" /> : null}
-                <span>
-                  {loadingFull
-                    ? 'Loading archived diff...'
-                    : `Load full diff (${activePayload.totalEntries} total)`}
-                </span>
-              </button>
-            </div>
+            <button
+              type="button"
+              className="dw-btn dw-btn-secondary dw-btn-sm"
+              onClick={() => {
+                void handleLoadFull();
+              }}
+              disabled={loadingFull}
+            >
+              {loadingFull ? <Loader2 size={14} className="spin" aria-hidden="true" /> : null}
+              <span>
+                {loadingFull
+                  ? 'Loading...'
+                  : `Load full diff (${activePayload.totalEntries} total)`}
+              </span>
+            </button>
           )}
-
           {activePayload.truncated && fullPayload && (
-            <p className="dw-helper-text">
-              Showing up to {activePayload.entries.length} of {activePayload.totalEntries} archived entries.
-            </p>
+            <span>
+              Showing {activePayload.entries.length} of {activePayload.totalEntries} archived entries.
+            </span>
           )}
+        </div>
+      )}
 
-          {fullError && (
-            <div className="dw-notice dw-notice-error" role="alert" style={{ marginTop: 0 }}>
-              <AlertCircle size={15} aria-hidden="true" />
-              <span>{fullError}</span>
-            </div>
-          )}
+      {fullError && (
+        <div className="dw-notice dw-notice-error" role="alert" style={{ margin: '0.6rem 0.9rem' }}>
+          <AlertCircle size={15} aria-hidden="true" />
+          <span>{fullError}</span>
         </div>
       )}
     </div>

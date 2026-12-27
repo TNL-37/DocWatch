@@ -22,6 +22,7 @@ export function StorageMeter({ usage, loading, error }: StorageMeterProps) {
 
   const limitBytes = usage?.storage_limit_bytes || 1073741824;
   const usedBytes = usage?.storage_bytes ?? 0;
+  const remainingBytes = Math.max(0, limitBytes - usedBytes);
   const ratio = limitBytes > 0 ? Math.min(1, usedBytes / limitBytes) : 0;
   const percent = Math.round(ratio * 100);
   const threshold = usage?.warning_threshold ?? 0.8;
@@ -46,7 +47,7 @@ export function StorageMeter({ usage, loading, error }: StorageMeterProps) {
           <span>Storage</span>
         </span>
         <span className="dw-storage-compact-val">
-          {loading && !usage ? '...' : `${formatBytes(usedBytes)} / ${formatBytes(limitBytes)}`}
+          {loading && !usage ? '...' : `${percent}%`}
         </span>
       </div>
 
@@ -62,6 +63,12 @@ export function StorageMeter({ usage, loading, error }: StorageMeterProps) {
           style={{ width: `${Math.max(ratio * 100, usedBytes > 0 ? 2 : 0)}%` }}
         />
       </div>
+
+      <p className="bento-storage-sub">
+        {loading && !usage
+          ? 'Checking storage...'
+          : `${formatBytes(usedBytes)} / ${formatBytes(limitBytes)} · ${formatBytes(remainingBytes)} free`}
+      </p>
 
       {isWarning && (
         <p className="dw-storage-warn-text">
