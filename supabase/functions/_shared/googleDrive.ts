@@ -11,6 +11,12 @@ import {
   type SheetTab,
   type TextBlock
 } from './snapshot.ts';
+import {
+  cleanExtractedText,
+  parseDocxSnapshot,
+  parsePdfSnapshot,
+  parseXlsxSnapshot
+} from './driveBinaryParser.ts';
 
 export type TrackedSourceType =
   | 'google_doc'
@@ -359,7 +365,7 @@ function readDocParagraphText(elements: DocParagraphElement[] | undefined): stri
       out += content;
     }
   }
-  return out.replace(/\n$/, '');
+  return cleanExtractedText(out).replace(/\n$/, '');
 }
 
 function readDocTableCellText(cell: DocTableCell): string {
@@ -458,7 +464,7 @@ export async function fetchGoogleDocSnapshot(
     );
     if (driveExportRes.ok) {
       const text = await driveExportRes.text();
-      return plainTextToSnapshot(title, text);
+      return plainTextToSnapshot(title, cleanExtractedText(text));
     }
   }
 
@@ -476,7 +482,7 @@ export async function fetchGoogleDocSnapshot(
     const extra = apiErrorDetail ? ` (${apiErrorDetail})` : '';
     throw new Error(`This Google Doc is not publicly readable. Connect Google Drive with access to it.${extra}`);
   }
-  return plainTextToSnapshot(title, text);
+  return plainTextToSnapshot(title, cleanExtractedText(text));
 }
 
 function columnNumberToLetter(colCount: number): string {
@@ -725,47 +731,17 @@ export async function fetchGoogleSheetSnapshot(
   return snap;
 }
 
-export async function fetchDriveBinaryTextFallback(
-  fileId: string,
+function buildMetadataFallbackSnapshot(
   meta: DriveFileMetadata,
-  accessToken: string | null,
-  apiKey: string | null
-): Promise<FileSnapshot> {
-  const mime = meta.mimeType;
-  const maxBytes = 10 * 1024 * 1024;
-  const declaredSize = meta.size ? Number(meta.size) : 0;
-
-  const isPlain = mime === 'text/plain' || meta.name.toLowerCase().endsWith('.txt');
-  const isCsv = mime === 'text/csv' || meta.name.toLowerCase().endsWith('.csv');
-
-  if ((isPlain || isCsv) && declaredSize <= maxBytes && (accessToken || apiKey)) {
-    const params = new URLSearchParams({ alt: 'media', supportsAllDrives: 'true' });
-    const headers = new Headers();
-    if (accessToken) {
-      headers.set('Authorization', `Bearer ${accessToken}`);
-    } else if (apiKey) {
-      params.set('key', apiKey);
-    }
-    const res = await fetch(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?${params.toString()}`,
-      { headers, signal: AbortSignal.timeout(20_000) }
-    );
-    if (res.ok) {
-      const text = await res.text();
-      if (isCsv) {
-        return csvToSpreadsheetSnapshot(meta.name, text);
-      }
-      return plainTextToSnapshot(meta.name, text);
-    }
-  }
-
+  note: string
+): FileSnapshot {
   return buildTextSnapshot(
     meta.name,
     [
       {
         id: 'meta-0',
         type: 'paragraph',
-        text: `Drive file tracked: ${meta.name} (${mime})`
+        text: `Drive file tracked: ${meta.name} (${meta.mimeType})`
       },
       {
         id: 'meta-1',
@@ -773,8 +749,107 @@ export async function fetchDriveBinaryTextFallback(
         text: `Size: ${meta.size ?? 'unknown'} bytes | Modified: ${meta.modifiedTime ?? 'unknown'} | Checksum: ${meta.md5Checksum ?? 'n/a'}`
       }
     ],
-    {
-      note: 'Binary Office/PDF files stored in Drive track metadata updates automatically. Upload a copy inside DocWatch for full paragraph, cell, and formula diffs.'
-    }
+    { note }
   );
+}
+
+export async function fetchDriveBinaryTextFallback(
+  fileId: string,
+  meta: DriveFileMetadata,
+  accessToken: string | null,
+  apiKey: string | null
+): Promise<FileSnapshot> {
+  const mime = meta.mimeType.trim().toLowerCase();
+  const lowerName = meta.name.toLowerCase();
+
+  const isPlain = mime === 'text/plain' || lowerName.endsWith('.txt');
+  const isCsv = mime === 'text/csv' || lowerName.endsWith('.csv');
+  const isDocx =
+    mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+    lowerName.endsWith('.docx');
+  const isXlsx =
+    mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+    lowerName.endsWith('.xlsx');
+  const isPdf = mime === 'application/pdf' || lowerName.endsWith('.pdf');
+
+  const isSupported = isPlain || isCsv || isDocx || isXlsx || isPdf;
+  const maxBytes = isDocx || isXlsx ? 15 * 1024 * 1024 : 10 * 1024 * 1024;
+  const declaredSize = meta.size ? Number(meta.size) : 0;
+
+  if (!isSupported) {
+    return buildMetadataFallbackSnapshot(
+      meta,
+      'This Drive file type tracks metadata updates automatically. Upload a .docx, .xlsx, .csv, .pdf, or .txt copy for full content diffs.'
+    );
+  }
+
+  if (!accessToken && !apiKey) {
+    return buildMetadataFallbackSnapshot(
+      meta,
+      'Connect Google Drive in Settings to read full file contents for diffing.'
+    );
+  }
+
+  if (declaredSize > maxBytes) {
+    const mbCap = Math.round(maxBytes / (1024 * 1024));
+    return buildMetadataFallbackSnapshot(
+      meta,
+      `File exceeds the ${mbCap} MB limit for automatic Drive content diffing; tracking metadata updates instead.`
+    );
+  }
+
+  const params = new URLSearchParams({ alt: 'media', supportsAllDrives: 'true' });
+  const headers = new Headers();
+  if (accessToken) {
+    headers.set('Authorization', `Bearer ${accessToken}`);
+  } else if (apiKey) {
+    params.set('key', apiKey);
+  }
+
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?${params.toString()}`,
+    { headers, signal: AbortSignal.timeout(25_000) }
+  );
+
+  if (!res.ok) {
+    return buildMetadataFallbackSnapshot(
+      meta,
+      `Could not download file contents from Drive (HTTP ${res.status}); tracking metadata updates instead.`
+    );
+  }
+
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.byteLength > maxBytes) {
+    const mbCap = Math.round(maxBytes / (1024 * 1024));
+    return buildMetadataFallbackSnapshot(
+      meta,
+      `Downloaded file exceeds the ${mbCap} MB limit for automatic content diffing; tracking metadata updates instead.`
+    );
+  }
+
+  try {
+    if (isCsv) {
+      return csvToSpreadsheetSnapshot(meta.name, cleanExtractedText(new TextDecoder().decode(bytes)));
+    }
+    if (isPlain) {
+      return plainTextToSnapshot(meta.name, cleanExtractedText(new TextDecoder().decode(bytes)));
+    }
+    if (isDocx) {
+      return parseDocxSnapshot(bytes, meta.name);
+    }
+    if (isXlsx) {
+      return parseXlsxSnapshot(bytes, meta.name);
+    }
+    if (isPdf) {
+      return await parsePdfSnapshot(bytes, meta.name);
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to parse file contents.';
+    return buildMetadataFallbackSnapshot(
+      meta,
+      `Content extraction unavailable (${msg.slice(0, 140)}); tracking metadata updates instead.`
+    );
+  }
+
+  return buildMetadataFallbackSnapshot(meta, 'Tracking metadata updates for this Drive file.');
 }
