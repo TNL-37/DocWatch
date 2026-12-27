@@ -15,7 +15,7 @@ function safeReturnPath(candidate: unknown): string {
   return '/settings';
 }
 
-Deno.serve(async (req: Request) => {
+export async function handler(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: buildCorsHeaders(req) });
   }
@@ -89,4 +89,8 @@ Deno.serve(async (req: Request) => {
     const message = err instanceof Error ? err.message : 'Unexpected server error.';
     return jsonResponse(req, { error: message }, 500);
   }
-});
+}
+
+if (Deno.env.get('DOCWATCH_DISABLE_SERVE') !== '1') {
+  Deno.serve(handler);
+}

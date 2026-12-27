@@ -8,7 +8,7 @@ import { syncTrackedFileById, type SyncFileResult } from '../_shared/syncCore.ts
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-Deno.serve(async (req: Request) => {
+export async function handler(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: buildCorsHeaders(req) });
   }
@@ -61,4 +61,8 @@ Deno.serve(async (req: Request) => {
     const message = err instanceof Error ? err.message : 'Unexpected sync error.';
     return jsonResponse(req, { error: message }, 500);
   }
-});
+}
+
+if (Deno.env.get('DOCWATCH_DISABLE_SERVE') !== '1') {
+  Deno.serve(handler);
+}

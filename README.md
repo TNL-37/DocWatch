@@ -66,6 +66,29 @@ Run lint, type-check, and production build checks:
 npm run check
 ```
 
+## Running Tests
+
+Frontend unit tests (Vitest + coverage):
+
+```bash
+npm test
+npm run test:coverage
+```
+
+Edge Function unit and auth tests (Deno 2.x):
+
+```bash
+deno test --node-modules-dir=none --allow-env supabase/functions/_shared/ supabase/functions/auth_test.ts
+```
+
+Database RLS and Storage isolation tests (pgTAP - runs automatically in GitHub Actions CI; local run requires Docker):
+
+```bash
+npx supabase start
+npx supabase test db
+npx supabase stop
+```
+
 ## Edge Function Secrets
 
 Set these in **Supabase Dashboard -> Edge Functions -> Secrets**:

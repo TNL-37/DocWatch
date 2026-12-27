@@ -171,7 +171,7 @@ async function processExplainBatch(
   }
 }
 
-Deno.serve(async (req: Request) => {
+export async function handler(req: Request): Promise<Response> {
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'Method not allowed.' }), {
       status: 405,
@@ -309,4 +309,8 @@ Deno.serve(async (req: Request) => {
       { status: 500, headers: { 'Content-Type': 'application/json' } }
     );
   }
-});
+}
+
+if (Deno.env.get('DOCWATCH_DISABLE_SERVE') !== '1') {
+  Deno.serve(handler);
+}

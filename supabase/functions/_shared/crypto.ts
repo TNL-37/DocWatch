@@ -9,7 +9,7 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function base64ToBytes(value: string): Uint8Array {
+function base64ToBytes(value: string): Uint8Array<ArrayBuffer> {
   const binary = atob(value);
   const out = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
@@ -53,7 +53,7 @@ async function importEncryptionKey(): Promise<CryptoKey> {
     throw new Error('TOKEN_ENCRYPTION_KEY is missing.');
   }
 
-  let keyBytes: Uint8Array;
+  let keyBytes: Uint8Array<ArrayBuffer>;
   if (/^[0-9a-fA-F]{64}$/.test(raw)) {
     keyBytes = new Uint8Array(32);
     for (let i = 0; i < 32; i += 1) {

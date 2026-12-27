@@ -730,8 +730,9 @@ export async function parsePdfSnapshot(bytes: Uint8Array, title: string): Promis
       note
     });
   } finally {
-    if (typeof pdf.destroy === 'function') {
-      await pdf.destroy().catch(() => undefined);
+    const pdfWithDestroy = pdf as unknown as { destroy?: () => Promise<void> | void };
+    if (typeof pdfWithDestroy.destroy === 'function') {
+      await Promise.resolve(pdfWithDestroy.destroy()).catch(() => undefined);
     }
   }
 }

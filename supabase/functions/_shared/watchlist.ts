@@ -2,7 +2,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import type { DiffResult, SheetDiffEntry, TextDiffEntry } from './diffEngine.ts';
 import { sendPushToUser } from './webPush.ts';
 
-interface WatchRuleRow {
+export interface WatchRuleRow {
   id: string;
   rule_type: 'keyword' | 'cell' | 'row' | 'formula';
   pattern: string;
@@ -19,7 +19,7 @@ interface NotificationPrefsRow {
   include_diff_preview: boolean;
 }
 
-function colLettersToIndex(letters: string): number {
+export function colLettersToIndex(letters: string): number {
   const upper = letters.toUpperCase();
   let num = 0;
   for (let i = 0; i < upper.length; i += 1) {
@@ -28,7 +28,7 @@ function colLettersToIndex(letters: string): number {
   return num - 1;
 }
 
-function parseSheetPrefix(raw: string): { sheet: string | null; rest: string } {
+export function parseSheetPrefix(raw: string): { sheet: string | null; rest: string } {
   const trimmed = raw.trim();
   const quoted = trimmed.match(/^'([^']+)'!(.+)$/);
   if (quoted) {
@@ -41,14 +41,14 @@ function parseSheetPrefix(raw: string): { sheet: string | null; rest: string } {
   return { sheet: null, rest: trimmed };
 }
 
-function sheetMatches(expected: string | null, actual: string): boolean {
+export function sheetMatches(expected: string | null, actual: string): boolean {
   if (!expected) {
     return true;
   }
   return expected.trim().toLowerCase() === actual.trim().toLowerCase();
 }
 
-function matchCellRule(rule: WatchRuleRow, entry: SheetDiffEntry): boolean {
+export function matchCellRule(rule: WatchRuleRow, entry: SheetDiffEntry): boolean {
   const parsed = parseSheetPrefix(rule.pattern);
   const sheetFilter = rule.sheet_name || parsed.sheet;
   if (!sheetMatches(sheetFilter, entry.sheetTitle)) {
@@ -73,7 +73,7 @@ function matchCellRule(rule: WatchRuleRow, entry: SheetDiffEntry): boolean {
   return false;
 }
 
-function matchRowRule(rule: WatchRuleRow, entry: SheetDiffEntry): boolean {
+export function matchRowRule(rule: WatchRuleRow, entry: SheetDiffEntry): boolean {
   const parsed = parseSheetPrefix(rule.pattern);
   const sheetFilter = rule.sheet_name || parsed.sheet;
   if (!sheetMatches(sheetFilter, entry.sheetTitle)) {
@@ -93,7 +93,7 @@ function matchRowRule(rule: WatchRuleRow, entry: SheetDiffEntry): boolean {
   return false;
 }
 
-function containsNeedle(haystack: string | undefined, needle: string, caseSensitive: boolean): boolean {
+export function containsNeedle(haystack: string | undefined, needle: string, caseSensitive: boolean): boolean {
   if (!haystack) {
     return false;
   }
@@ -102,7 +102,7 @@ function containsNeedle(haystack: string | undefined, needle: string, caseSensit
     : haystack.toLowerCase().includes(needle.toLowerCase());
 }
 
-function matchFormulaRule(rule: WatchRuleRow, entry: SheetDiffEntry): boolean {
+export function matchFormulaRule(rule: WatchRuleRow, entry: SheetDiffEntry): boolean {
   if (rule.sheet_name && !sheetMatches(rule.sheet_name, entry.sheetTitle)) {
     return false;
   }
