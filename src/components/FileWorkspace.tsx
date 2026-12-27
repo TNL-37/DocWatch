@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
   Check,
   Clock,
   Download,
   ExternalLink,
+  Eye,
   FileText,
   History,
   Loader2,
   Pencil,
+  RefreshCw,
   Trash2,
   Upload,
   X
@@ -29,10 +31,13 @@ import {
 } from '../lib/format';
 import { supabase } from '../lib/supabase';
 import { formatIST } from '../lib/time';
+import { listWatchRules, syncFileNow } from '../lib/watchApi';
 import type { FileChange, FileVersion, TrackedFile } from '../types/files';
 import type { FileSnapshot } from '../types/snapshot';
+import { DiffDetailView } from './DiffDetailView';
 import { SnapshotViewer } from './SnapshotViewer';
 import { SourceIcon } from './SourceIcon';
+import { WatchlistPanel } from './WatchlistPanel';
 
 interface FileWorkspaceProps {
   userId: string;
@@ -41,9 +46,10 @@ interface FileWorkspaceProps {
   onRenamed: (updated: TrackedFile) => void;
   onRemoved: (fileId: string) => void;
   onRequestNewVersion: (file: TrackedFile) => void;
+  onSynced: (notice: string) => void;
 }
 
-type WorkspaceTab = 'preview' | 'changes' | 'versions';
+type WorkspaceTab = 'preview' | 'changes' | 'watchlist' | 'versions';
 
 function readNote(diffJson: Record<string, unknown>): string | null {
   return typeof diffJson.note === 'string' && diffJson.note.trim() ? diffJson.note : null;
@@ -60,6 +66,12 @@ function formatStatsLine(stats: Record<string, unknown>): string {
   if (typeof stats.charCount === 'number') {
     parts.push(`${stats.charCount.toLocaleString()} chars`);
   }
+  if (typeof stats.totalChanges === 'number' && stats.totalChanges > 0) {
+    parts.push(`${stats.totalChanges} change${stats.totalChanges === 1 ? '' : 's'}`);
+  }
+  if (typeof stats.formulaChangedCount === 'number' && stats.formulaChangedCount > 0) {
+    parts.push(`${stats.formulaChangedCount} formula`);
+  }
   if (typeof stats.rawBytes === 'number') {
     parts.push(`Original: ${formatBytes(stats.rawBytes)}`);
   }
@@ -75,11 +87,13 @@ export function FileWorkspace({
   refreshSignal,
   onRenamed,
   onRemoved,
-  onRequestNewVersion
+  onRequestNewVersion,
+  onSynced
 }: FileWorkspaceProps) {
   const [subTab, setSubTab] = useState<WorkspaceTab>('preview');
   const [versions, setVersions] = useState<FileVersion[]>([]);
   const [changes, setChanges] = useState<FileChange[]>([]);
+  const [activeWatchCount, setActiveWatchCount] = useState(0);
   const [metaLoading, setMetaLoading] = useState(true);
   const [metaError, setMetaError] = useState<string | null>(null);
 
@@ -91,10 +105,15 @@ export function FileWorkspace({
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(file.title);
   const [savingTitle, setSavingTitle] = useState(false);
+  const [syncingNow, setSyncingNow] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [downloadingPath, setDownloadingPath] = useState<string | null>(null);
+
+  const handleWatchCountChange = useCallback((count: number) => {
+    setActiveWatchCount(count);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -105,15 +124,17 @@ export function FileWorkspace({
       }
       setMetaError(null);
       try {
-        const [vList, cList] = await Promise.all([
+        const [vList, cList, rList] = await Promise.all([
           listFileVersions(userId, file.id),
-          listFileChanges(userId, file.id)
+          listFileChanges(userId, file.id),
+          listWatchRules(userId, file.id)
         ]);
         if (!active) {
           return;
         }
         setVersions(vList);
         setChanges(cList);
+        setActiveWatchCount(rList.filter((r) => r.enabled).length);
         setSelectedVersionId((prev) => {
           if (prev && vList.some((v) => v.id === prev)) {
             return prev;
@@ -204,6 +225,32 @@ export function FileWorkspace({
     }
     setEditingTitle(false);
     onRenamed({ ...file, title: trimmed });
+  }
+
+  async function handleSyncNow() {
+    setSyncingNow(true);
+    setActionError(null);
+    try {
+      const results = await syncFileNow(file.id);
+      const first = results[0];
+      if (!first) {
+        onSynced(`Checked "${file.title}".`);
+      } else if (first.status === 'updated') {
+        const watchPart =
+          typeof first.watchMatches === 'number' && first.watchMatches > 0
+            ? ` (${first.watchMatches} watchlist hit${first.watchMatches === 1 ? '' : 's'})`
+            : '';
+        onSynced(`Updated "${file.title}" to v${first.versionNumber ?? '?'}: ${first.summaryHint ?? 'content changed'}${watchPart}.`);
+      } else if (first.status === 'unchanged') {
+        onSynced(`"${file.title}" is already up to date — no new changes.`);
+      } else {
+        setActionError(first.message || `Sync status: ${first.status}`);
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not sync this file.');
+    } finally {
+      setSyncingNow(false);
+    }
   }
 
   async function handleDownload(storagePath: string) {
@@ -317,6 +364,20 @@ export function FileWorkspace({
         </div>
 
         <div className="dw-file-head-actions">
+          {file.access_mode !== 'uploaded' && (
+            <button
+              type="button"
+              className="dw-btn dw-btn-primary dw-btn-sm"
+              disabled={syncingNow}
+              onClick={() => {
+                void handleSyncNow();
+              }}
+            >
+              <RefreshCw size={14} className={syncingNow ? 'spin' : undefined} aria-hidden="true" />
+              <span>{syncingNow ? 'Syncing...' : 'Sync now'}</span>
+            </button>
+          )}
+
           {file.source_url && (
             <a
               href={file.source_url}
@@ -372,7 +433,7 @@ export function FileWorkspace({
       {confirmRemove && (
         <div className="dw-confirm-bar" role="alertdialog" aria-label="Confirm remove file">
           <span>
-            Delete <strong>{file.title}</strong> along with all stored snapshots and change logs? This cannot be undone.
+            Delete <strong>{file.title}</strong> along with all stored snapshots, watch rules, and change logs? This cannot be undone.
           </span>
           <div className="dw-hub-actions">
             <button
@@ -441,6 +502,16 @@ export function FileWorkspace({
         <button
           type="button"
           role="tab"
+          aria-selected={subTab === 'watchlist'}
+          className={subTab === 'watchlist' ? 'dw-subtab-btn dw-subtab-btn-active' : 'dw-subtab-btn'}
+          onClick={() => setSubTab('watchlist')}
+        >
+          <Eye size={15} aria-hidden="true" />
+          <span>Watchlist ({activeWatchCount})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={subTab === 'versions'}
           className={subTab === 'versions' ? 'dw-subtab-btn dw-subtab-btn-active' : 'dw-subtab-btn'}
           onClick={() => setSubTab('versions')}
@@ -477,7 +548,7 @@ export function FileWorkspace({
               <p>No change log entries yet.</p>
             </div>
           ) : (
-            changes.map((entry) => {
+            changes.map((entry, idx) => {
               const note = readNote(entry.diff_json);
               const statsLine = formatStatsLine(entry.diff_stats);
               const matchedVersion = versions.find((v) => v.id === entry.to_version_id) ?? null;
@@ -493,8 +564,8 @@ export function FileWorkspace({
                       {entry.ai_status === 'completed' && entry.ai_summary && (
                         <span className="dw-badge dw-badge-ok">AI summary</span>
                       )}
-                      {entry.ai_status === 'pending' && (
-                        <span className="dw-badge dw-badge-warn">Diff &amp; AI queued (Phase 3)</span>
+                      {(entry.ai_status === 'pending' || entry.ai_status === 'batched') && (
+                        <span className="dw-badge dw-badge-warn">AI summary queued (Phase 4)</span>
                       )}
                     </div>
                     <span className="dw-helper-text">{formatIST(entry.changed_at || entry.detected_at)}</span>
@@ -507,6 +578,13 @@ export function FileWorkspace({
                   {note && (
                     <p className="dw-timeline-text">{note}</p>
                   )}
+
+                  <DiffDetailView
+                    changeId={entry.id}
+                    inlineDiffJson={entry.diff_json}
+                    diffStoragePath={entry.diff_storage_path}
+                    defaultExpanded={idx === 0 && entry.change_type !== 'initial'}
+                  />
 
                   <div className="dw-timeline-meta">
                     {(entry.author_name || entry.author_email) && (
@@ -531,6 +609,16 @@ export function FileWorkspace({
             })
           )}
         </div>
+      )}
+
+      {subTab === 'watchlist' && (
+        <WatchlistPanel
+          userId={userId}
+          fileId={file.id}
+          sourceType={file.source_type}
+          refreshSignal={refreshSignal}
+          onActiveCountChange={handleWatchCountChange}
+        />
       )}
 
       {subTab === 'versions' && (

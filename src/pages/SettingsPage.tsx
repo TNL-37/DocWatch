@@ -3,6 +3,7 @@ import { LogOut, User as UserIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/AppShell';
 import { GoogleConnectCard } from '../components/GoogleConnectCard';
+import { NotificationsCard } from '../components/NotificationsCard';
 import { useAuth } from '../hooks/useAuth';
 import { formatIST } from '../lib/time';
 
@@ -29,7 +30,7 @@ export function SettingsPage() {
         <section className="page-header">
           <div>
             <h1>Settings</h1>
-            <p className="muted-text">Account, Google Drive connection, and privacy controls.</p>
+            <p className="muted-text">Account, Google Drive connection, notifications, and privacy controls.</p>
           </div>
         </section>
 
@@ -64,6 +65,8 @@ export function SettingsPage() {
         </section>
 
         <GoogleConnectCard returnTo="/settings" />
+
+        <NotificationsCard />
 
         <section className="surface-card">
           <h2>Session</h2>
