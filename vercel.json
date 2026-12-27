@@ -1,0 +1,17 @@
+{
+  "rewrites": [
+    {
+      "source": "/((?!assets/|push-sw\\.js|sw\\.js|workbox-.*\\.js|registerSW\\.js|manifest\\.webmanifest|favicon\\.ico|icons/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/push-sw.js",
+      "headers": [
+        { "key": "Service-Worker-Allowed", "value": "/docwatch-push/" },
+        { "key": "Cache-Control", "value": "no-cache" }
+      ]
+    }
+  ]
+}
