@@ -724,102 +724,241 @@ a {
 }
 
 /* === DocWatch explicit Light/Dark theme overrides === */
+:root {
+  color-scheme: light dark;
+  --dw-bg: #090e1a;
+  --dw-surface: #111827;
+  --dw-surface-soft: #0e1525;
+  --dw-surface-elevated: #172033;
+  --dw-surface-hover: #1c2840;
+  --dw-border: rgba(148, 163, 184, 0.16);
+  --dw-border-strong: rgba(148, 163, 184, 0.28);
+  --dw-text: #f1f5f9;
+  --dw-text-secondary: #cbd5e1;
+  --dw-muted: #94a3b8;
+  --dw-accent: #3b82f6;
+  --dw-accent-hover: #60a5fa;
+  --dw-accent-text: #93c5fd;
+  --dw-accent-bg: rgba(59, 130, 246, 0.16);
+  --dw-accent-border: rgba(96, 165, 250, 0.34);
+  --dw-ok-text: #6ee7b7;
+  --dw-ok-bg: rgba(16, 185, 129, 0.15);
+  --dw-ok-border: rgba(52, 211, 153, 0.34);
+  --dw-warn-text: #fcd34d;
+  --dw-warn-bg: rgba(245, 158, 11, 0.14);
+  --dw-warn-border: rgba(251, 191, 36, 0.32);
+  --dw-danger-text: #fca5a5;
+  --dw-danger-bg: rgba(239, 68, 68, 0.15);
+  --dw-danger-border: rgba(248, 113, 113, 0.34);
+  --dw-diff-del-bg: rgba(239, 68, 68, 0.18);
+  --dw-diff-del-text: #fecaca;
+  --dw-diff-del-border: rgba(248, 113, 113, 0.3);
+  --dw-diff-add-bg: rgba(16, 185, 129, 0.18);
+  --dw-diff-add-text: #a7f3d0;
+  --dw-diff-add-border: rgba(52, 211, 153, 0.3);
+  --dw-highlight-bg: rgba(250, 204, 21, 0.28);
+  --dw-highlight-text: #fef08a;
+  --dw-shadow-sm: 0 2px 8px rgba(2, 6, 23, 0.28);
+  --dw-shadow-md: 0 12px 28px rgba(2, 6, 23, 0.38);
+  --dw-shadow-lg: 0 28px 70px rgba(2, 6, 23, 0.62);
+  --dw-backdrop: rgba(2, 6, 23, 0.72);
+  --dw-chip-doc-bg: rgba(59, 130, 246, 0.18);
+  --dw-chip-doc-text: #93c5fd;
+  --dw-chip-sheet-bg: rgba(16, 185, 129, 0.18);
+  --dw-chip-sheet-text: #6ee7b7;
+  --dw-chip-pdf-bg: rgba(239, 68, 68, 0.18);
+  --dw-chip-pdf-text: #fca5a5;
+  --dw-chip-text-bg: rgba(148, 163, 184, 0.18);
+  --dw-chip-text-text: #cbd5e1;
+
+  --bg: var(--dw-bg);
+  --surface: var(--dw-surface);
+  --surface-elevated: var(--dw-surface-elevated);
+  --border: var(--dw-border);
+  --text: var(--dw-text);
+  --muted: var(--dw-muted);
+  --accent: var(--dw-accent);
+  --accent-strong: #2563eb;
+  --accent-bg: var(--dw-accent-bg);
+  --ok-text: var(--dw-ok-text);
+  --ok-bg: var(--dw-ok-bg);
+  --ok-border: var(--dw-ok-border);
+  --warn-text: var(--dw-warn-text);
+  --warn-bg: var(--dw-warn-bg);
+  --warn-border: var(--dw-warn-border);
+  --error-text: var(--dw-danger-text);
+  --error-bg: var(--dw-danger-bg);
+  --error-border: var(--dw-danger-border);
+  --shadow: var(--dw-shadow-md);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    color-scheme: light;
+    --dw-bg: #f3f6fb;
+    --dw-surface: #ffffff;
+    --dw-surface-soft: #f8fafc;
+    --dw-surface-elevated: #f1f5f9;
+    --dw-surface-hover: #edf2f9;
+    --dw-border: #e2e8f0;
+    --dw-border-strong: #cbd5e1;
+    --dw-text: #0f172a;
+    --dw-text-secondary: #334155;
+    --dw-muted: #64748b;
+    --dw-accent: #2563eb;
+    --dw-accent-hover: #1d4ed8;
+    --dw-accent-text: #1d4ed8;
+    --dw-accent-bg: #eff6ff;
+    --dw-accent-border: #bfdbfe;
+    --dw-ok-text: #065f46;
+    --dw-ok-bg: #ecfdf5;
+    --dw-ok-border: #a7f3d0;
+    --dw-warn-text: #92400e;
+    --dw-warn-bg: #fffbeb;
+    --dw-warn-border: #fde68a;
+    --dw-danger-text: #991b1b;
+    --dw-danger-bg: #fef2f2;
+    --dw-danger-border: #fecaca;
+    --dw-diff-del-bg: #fee2e2;
+    --dw-diff-del-text: #991b1b;
+    --dw-diff-del-border: #fecaca;
+    --dw-diff-add-bg: #dcfce7;
+    --dw-diff-add-text: #065f46;
+    --dw-diff-add-border: #bbf7d0;
+    --dw-highlight-bg: #fef08a;
+    --dw-highlight-text: #0f172a;
+    --dw-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05);
+    --dw-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.07);
+    --dw-shadow-lg: 0 24px 60px rgba(15, 23, 42, 0.18);
+    --dw-backdrop: rgba(15, 23, 42, 0.45);
+    --dw-chip-doc-bg: #dbeafe;
+    --dw-chip-doc-text: #1d4ed8;
+    --dw-chip-sheet-bg: #d1fae5;
+    --dw-chip-sheet-text: #047857;
+    --dw-chip-pdf-bg: #fee2e2;
+    --dw-chip-pdf-text: #b91c1c;
+    --dw-chip-text-bg: #e2e8f0;
+    --dw-chip-text-text: #334155;
+    --accent-strong: #1d4ed8;
+  }
+}
+
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f1f5f9;
-  --surface: #ffffff;
-  --surface-elevated: #f8fafc;
-  --border: #d8e1ec;
-  --text: #0f172a;
-  --muted: #475569;
-  --accent: #0284c7;
-  --accent-strong: #0369a1;
-  --accent-bg: rgba(2, 132, 199, 0.1);
-  --ok-text: #166534;
-  --ok-bg: rgba(22, 163, 74, 0.1);
-  --ok-border: rgba(22, 163, 74, 0.32);
-  --warn-text: #92400e;
-  --warn-bg: rgba(217, 119, 6, 0.1);
-  --warn-border: rgba(217, 119, 6, 0.32);
-  --error-text: #991b1b;
-  --error-bg: rgba(220, 38, 38, 0.08);
-  --error-border: rgba(220, 38, 38, 0.3);
-  --shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+  --dw-bg: #f3f6fb;
+  --dw-surface: #ffffff;
+  --dw-surface-soft: #f8fafc;
+  --dw-surface-elevated: #f1f5f9;
+  --dw-surface-hover: #edf2f9;
+  --dw-border: #e2e8f0;
+  --dw-border-strong: #cbd5e1;
+  --dw-text: #0f172a;
+  --dw-text-secondary: #334155;
+  --dw-muted: #64748b;
+  --dw-accent: #2563eb;
+  --dw-accent-hover: #1d4ed8;
+  --dw-accent-text: #1d4ed8;
+  --dw-accent-bg: #eff6ff;
+  --dw-accent-border: #bfdbfe;
+  --dw-ok-text: #065f46;
+  --dw-ok-bg: #ecfdf5;
+  --dw-ok-border: #a7f3d0;
+  --dw-warn-text: #92400e;
+  --dw-warn-bg: #fffbeb;
+  --dw-warn-border: #fde68a;
+  --dw-danger-text: #991b1b;
+  --dw-danger-bg: #fef2f2;
+  --dw-danger-border: #fecaca;
+  --dw-diff-del-bg: #fee2e2;
+  --dw-diff-del-text: #991b1b;
+  --dw-diff-del-border: #fecaca;
+  --dw-diff-add-bg: #dcfce7;
+  --dw-diff-add-text: #065f46;
+  --dw-diff-add-border: #bbf7d0;
+  --dw-highlight-bg: #fef08a;
+  --dw-highlight-text: #0f172a;
+  --dw-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05);
+  --dw-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.07);
+  --dw-shadow-lg: 0 24px 60px rgba(15, 23, 42, 0.18);
+  --dw-backdrop: rgba(15, 23, 42, 0.45);
+  --dw-chip-doc-bg: #dbeafe;
+  --dw-chip-doc-text: #1d4ed8;
+  --dw-chip-sheet-bg: #d1fae5;
+  --dw-chip-sheet-text: #047857;
+  --dw-chip-pdf-bg: #fee2e2;
+  --dw-chip-pdf-text: #b91c1c;
+  --dw-chip-text-bg: #e2e8f0;
+  --dw-chip-text-text: #334155;
+  --accent-strong: #1d4ed8;
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0b1220;
-  --surface: #111c2f;
-  --surface-elevated: #17253d;
-  --border: #26354d;
-  --text: #f8fafc;
-  --muted: #b6c3d6;
-  --accent: #38bdf8;
-  --accent-strong: #0284c7;
-  --accent-bg: rgba(56, 189, 248, 0.14);
-  --ok-text: #86efac;
-  --ok-bg: rgba(34, 197, 94, 0.14);
-  --ok-border: rgba(34, 197, 94, 0.35);
-  --warn-text: #fde68a;
-  --warn-bg: rgba(245, 158, 11, 0.14);
-  --warn-border: rgba(245, 158, 11, 0.35);
-  --error-text: #fca5a5;
-  --error-bg: rgba(239, 68, 68, 0.14);
-  --error-border: rgba(239, 68, 68, 0.35);
-  --shadow: 0 18px 40px rgba(2, 6, 23, 0.42);
+  --dw-bg: #090e1a;
+  --dw-surface: #111827;
+  --dw-surface-soft: #0e1525;
+  --dw-surface-elevated: #172033;
+  --dw-surface-hover: #1c2840;
+  --dw-border: rgba(148, 163, 184, 0.16);
+  --dw-border-strong: rgba(148, 163, 184, 0.28);
+  --dw-text: #f1f5f9;
+  --dw-text-secondary: #cbd5e1;
+  --dw-muted: #94a3b8;
+  --dw-accent: #3b82f6;
+  --dw-accent-hover: #60a5fa;
+  --dw-accent-text: #93c5fd;
+  --dw-accent-bg: rgba(59, 130, 246, 0.16);
+  --dw-accent-border: rgba(96, 165, 250, 0.34);
+  --dw-ok-text: #6ee7b7;
+  --dw-ok-bg: rgba(16, 185, 129, 0.15);
+  --dw-ok-border: rgba(52, 211, 153, 0.34);
+  --dw-warn-text: #fcd34d;
+  --dw-warn-bg: rgba(245, 158, 11, 0.14);
+  --dw-warn-border: rgba(251, 191, 36, 0.32);
+  --dw-danger-text: #fca5a5;
+  --dw-danger-bg: rgba(239, 68, 68, 0.15);
+  --dw-danger-border: rgba(248, 113, 113, 0.34);
+  --dw-diff-del-bg: rgba(239, 68, 68, 0.18);
+  --dw-diff-del-text: #fecaca;
+  --dw-diff-del-border: rgba(248, 113, 113, 0.3);
+  --dw-diff-add-bg: rgba(16, 185, 129, 0.18);
+  --dw-diff-add-text: #a7f3d0;
+  --dw-diff-add-border: rgba(52, 211, 153, 0.3);
+  --dw-highlight-bg: rgba(250, 204, 21, 0.28);
+  --dw-highlight-text: #fef08a;
+  --dw-shadow-sm: 0 2px 8px rgba(2, 6, 23, 0.28);
+  --dw-shadow-md: 0 12px 28px rgba(2, 6, 23, 0.38);
+  --dw-shadow-lg: 0 28px 70px rgba(2, 6, 23, 0.62);
+  --dw-backdrop: rgba(2, 6, 23, 0.72);
+  --dw-chip-doc-bg: rgba(59, 130, 246, 0.18);
+  --dw-chip-doc-text: #93c5fd;
+  --dw-chip-sheet-bg: rgba(16, 185, 129, 0.18);
+  --dw-chip-sheet-text: #6ee7b7;
+  --dw-chip-pdf-bg: rgba(239, 68, 68, 0.18);
+  --dw-chip-pdf-text: #fca5a5;
+  --dw-chip-text-bg: rgba(148, 163, 184, 0.18);
+  --dw-chip-text-text: #cbd5e1;
+  --accent-strong: #2563eb;
 }
 
-:root[data-theme='dark'] .dw-hub-title-block h1,
-:root[data-theme='dark'] .dw-card h2,
-:root[data-theme='dark'] .dw-card h3,
-:root[data-theme='dark'] .dw-modal-header h2,
-:root[data-theme='dark'] .dw-file-title,
-:root[data-theme='dark'] .dw-workspace-title {
-  color: var(--text);
+body {
+  background-color: var(--dw-bg);
+  color: var(--dw-text);
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-:root[data-theme='dark'] .dw-hub-subtitle,
-:root[data-theme='dark'] .dw-helper-text,
-:root[data-theme='dark'] .dw-empty-box,
-:root[data-theme='dark'] .dw-diff-meta {
-  color: var(--muted);
+.top-bar {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
-:root[data-theme='dark'] .dw-card,
-:root[data-theme='dark'] .dw-panel,
-:root[data-theme='dark'] .dw-sidebar,
-:root[data-theme='dark'] .dw-workspace,
-:root[data-theme='dark'] .dw-storage-meter,
-:root[data-theme='dark'] .dw-modal,
-:root[data-theme='dark'] .dw-diff-list,
-:root[data-theme='dark'] .dw-quick-card {
-  background: var(--surface);
-  border-color: var(--border);
-  color: var(--text);
+.top-bar,
+.mobile-bottom-nav {
+  border-color: var(--dw-border);
 }
 
-:root[data-theme='dark'] .dw-search-input,
-:root[data-theme='dark'] .dw-input,
-:root[data-theme='dark'] .dw-select,
-:root[data-theme='dark'] .dw-textarea,
-:root[data-theme='dark'] .dw-btn-secondary,
-:root[data-theme='dark'] .dw-subtab-btn,
-:root[data-theme='dark'] .dw-diff-row {
-  background: var(--surface-elevated);
-  border-color: var(--border);
-  color: var(--text);
-}
-
-:root[data-theme='dark'] .dw-diff-added {
-  background: rgba(16, 185, 129, 0.14);
-}
-:root[data-theme='dark'] .dw-diff-removed {
-  background: rgba(239, 68, 68, 0.14);
-}
-:root[data-theme='dark'] .dw-diff-edited {
-  background: rgba(245, 158, 11, 0.14);
-}
-:root[data-theme='dark'] .dw-diff-formula_changed {
-  background: rgba(37, 99, 235, 0.18);
+.nav-pill.active,
+.bottom-nav-item.active {
+  background: var(--dw-accent-bg);
+  color: var(--dw-accent-text);
 }

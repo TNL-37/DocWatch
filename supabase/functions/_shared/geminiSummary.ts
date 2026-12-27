@@ -12,7 +12,7 @@ export interface GeminiBatchSummaryResult {
   model: string;
 }
 
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const MAX_DIFF_CHARS_PER_CHANGE = 3500;
 const MAX_TOTAL_PROMPT_CHARS = 18000;
 
