@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  Bell,
   Check,
   Clock,
   Download,
   ExternalLink,
-  Eye,
   FileText,
   History,
   Loader2,
   Pencil,
   RefreshCw,
+  Sparkles,
   Trash2,
   Upload,
   X
@@ -23,7 +24,6 @@ import {
   removeTrackedFile
 } from '../lib/filesApi';
 import {
-  accessModeLabel,
   fileStatusLabel,
   formatBytes,
   sourceTypeLabel,
@@ -49,34 +49,63 @@ interface FileWorkspaceProps {
   onSynced: (notice: string) => void;
 }
 
-type WorkspaceTab = 'preview' | 'changes' | 'watchlist' | 'versions';
+type WorkspaceTab = 'changes' | 'preview' | 'alerts' | 'versions';
 
-function readNote(diffJson: Record<string, unknown>): string | null {
-  return typeof diffJson.note === 'string' && diffJson.note.trim() ? diffJson.note : null;
+function cleanNote(diffJson: Record<string, unknown>): string | null {
+  const raw = typeof diffJson.note === 'string' && diffJson.note.trim() ? diffJson.note.trim() : null;
+  if (!raw) {
+    return null;
+  }
+  if (raw.includes('Phase 3')) {
+    return 'Starting snapshot saved. Future edits will show up here automatically.';
+  }
+  return raw;
 }
 
-function formatStatsLine(stats: Record<string, unknown>): string {
+function describeChangeType(changeType: string, stats: Record<string, unknown>): string {
+  if (changeType === 'initial') {
+    return 'Tracking started';
+  }
+  if (changeType === 'added') {
+    return 'Content added';
+  }
+  if (changeType === 'removed') {
+    return 'Content removed';
+  }
+  if (changeType === 'edited') {
+    return 'Content edited';
+  }
+  if (changeType === 'formula_changed') {
+    return 'Formula changed';
+  }
+  if (changeType === 'mixed') {
+    if (typeof stats.totalChanges === 'number' && stats.totalChanges > 0) {
+      return `${stats.totalChanges} edit${stats.totalChanges === 1 ? '' : 's'} made`;
+    }
+    return 'Multiple edits';
+  }
+  const normalized = changeType.replace(/_/g, ' ').trim();
+  return normalized ? normalized.charAt(0).toUpperCase() + normalized.slice(1) : 'Updated';
+}
+
+function formatStatsLine(stats: Record<string, unknown>, changeType: string): string {
   const parts: string[] = [];
-  if (typeof stats.sheetCount === 'number') {
-    parts.push(`${stats.sheetCount} sheet${stats.sheetCount === 1 ? '' : 's'}`);
-  }
-  if (typeof stats.blockCount === 'number') {
-    parts.push(`${stats.blockCount} block${stats.blockCount === 1 ? '' : 's'}`);
-  }
-  if (typeof stats.charCount === 'number') {
-    parts.push(`${stats.charCount.toLocaleString()} chars`);
-  }
-  if (typeof stats.totalChanges === 'number' && stats.totalChanges > 0) {
-    parts.push(`${stats.totalChanges} change${stats.totalChanges === 1 ? '' : 's'}`);
+  if (changeType === 'initial') {
+    if (typeof stats.sheetCount === 'number') {
+      parts.push(`${stats.sheetCount} tab${stats.sheetCount === 1 ? '' : 's'}`);
+    }
+    if (typeof stats.charCount === 'number') {
+      parts.push(`${stats.charCount.toLocaleString()} characters`);
+    }
+    return parts.join(' · ');
   }
   if (typeof stats.formulaChangedCount === 'number' && stats.formulaChangedCount > 0) {
-    parts.push(`${stats.formulaChangedCount} formula`);
+    parts.push(
+      `${stats.formulaChangedCount} formula${stats.formulaChangedCount === 1 ? '' : 's'} updated`
+    );
   }
-  if (typeof stats.rawBytes === 'number') {
-    parts.push(`Original: ${formatBytes(stats.rawBytes)}`);
-  }
-  if (typeof stats.compressedBytes === 'number') {
-    parts.push(`Snapshot: ${formatBytes(stats.compressedBytes)}`);
+  if (typeof stats.rawBytes === 'number' && stats.rawBytes > 0) {
+    parts.push(formatBytes(stats.rawBytes));
   }
   return parts.join(' · ');
 }
@@ -90,7 +119,7 @@ export function FileWorkspace({
   onRequestNewVersion,
   onSynced
 }: FileWorkspaceProps) {
-  const [subTab, setSubTab] = useState<WorkspaceTab>('preview');
+  const [subTab, setSubTab] = useState<WorkspaceTab>('changes');
   const [versions, setVersions] = useState<FileVersion[]>([]);
   const [changes, setChanges] = useState<FileChange[]>([]);
   const [activeWatchCount, setActiveWatchCount] = useState(0);
@@ -184,7 +213,7 @@ export function FileWorkspace({
           return;
         }
         setSnapshot(null);
-        setSnapError(err instanceof Error ? err.message : 'Could not load snapshot.');
+        setSnapError(err instanceof Error ? err.message : 'Could not load file content.');
       } finally {
         if (active) {
           setSnapLoading(false);
@@ -236,18 +265,20 @@ export function FileWorkspace({
       if (!first) {
         onSynced(`Checked "${file.title}".`);
       } else if (first.status === 'updated') {
-        const watchPart =
+        const alertPart =
           typeof first.watchMatches === 'number' && first.watchMatches > 0
-            ? ` (${first.watchMatches} watchlist hit${first.watchMatches === 1 ? '' : 's'})`
+            ? ` (${first.watchMatches} alert${first.watchMatches === 1 ? '' : 's'} triggered)`
             : '';
-        onSynced(`Updated "${file.title}" to v${first.versionNumber ?? '?'}: ${first.summaryHint ?? 'content changed'}${watchPart}.`);
+        onSynced(
+          `Found new edits in "${file.title}" (version ${first.versionNumber ?? '?'})${alertPart}.`
+        );
       } else if (first.status === 'unchanged') {
-        onSynced(`"${file.title}" is already up to date — no new changes.`);
+        onSynced(`"${file.title}" is up to date — no new edits found.`);
       } else {
-        setActionError(first.message || `Sync status: ${first.status}`);
+        setActionError(first.message || `Check status: ${first.status}`);
       }
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Could not sync this file.');
+      setActionError(err instanceof Error ? err.message : 'Could not check this file.');
     } finally {
       setSyncingNow(false);
     }
@@ -278,24 +309,17 @@ export function FileWorkspace({
     }
   }
 
-  let statusBadgeClass = 'dw-badge dw-badge-ok';
-  if (file.status === 'paused') {
-    statusBadgeClass = 'dw-badge';
-  } else if (file.status === 'access_lost' || file.status === 'error') {
-    statusBadgeClass = 'dw-badge dw-badge-danger';
-  }
-
   const isHistorical =
     latestVersion !== null &&
     activeVersion !== null &&
     activeVersion.id !== latestVersion.id;
 
   return (
-    <section className="dw-card" aria-label={`Tracking workspace for ${file.title}`}>
-      <div className="dw-file-header">
+    <section className="dw-card dw-workspace-card" aria-label={`File workspace for ${file.title}`}>
+      <header className="dw-file-header">
         <div className="dw-file-head-left">
           <SourceIcon sourceType={file.source_type} />
-          <div style={{ minWidth: 0, flex: 1 }}>
+          <div className="dw-file-title-wrap">
             {editingTitle ? (
               <form
                 className="dw-rename-form"
@@ -335,10 +359,10 @@ export function FileWorkspace({
               </form>
             ) : (
               <div className="dw-file-title-row">
-                <h2>{file.title}</h2>
+                <h1>{file.title}</h1>
                 <button
                   type="button"
-                  className="dw-btn dw-btn-ghost dw-btn-icon"
+                  className="dw-btn dw-btn-ghost dw-btn-icon dw-rename-btn"
                   onClick={() => {
                     setTitleDraft(file.title);
                     setEditingTitle(true);
@@ -351,20 +375,25 @@ export function FileWorkspace({
               </div>
             )}
 
-            <div className="dw-badges-row">
-              <span className={statusBadgeClass}>{fileStatusLabel(file.status)}</span>
-              <span className="dw-badge dw-badge-info">{sourceTypeLabel(file.source_type)}</span>
-              <span className="dw-badge">{accessModeLabel(file.access_mode)}</span>
-              <span className="dw-badge">v{file.latest_version_number}</span>
-              <span className="dw-helper-text">
-                Last synced {formatIST(file.last_synced_at || file.updated_at)}
-              </span>
+            <div className="dw-file-meta-line">
+              <span>{sourceTypeLabel(file.source_type)}</span>
+              <span>·</span>
+              <span>Checked {formatIST(file.last_synced_at || file.updated_at)}</span>
+              {file.status !== 'active' && (
+                <span
+                  className={
+                    file.status === 'paused' ? 'dw-badge' : 'dw-badge dw-badge-danger'
+                  }
+                >
+                  {fileStatusLabel(file.status)}
+                </span>
+              )}
             </div>
           </div>
         </div>
 
         <div className="dw-file-head-actions">
-          {file.access_mode !== 'uploaded' && (
+          {file.access_mode !== 'uploaded' ? (
             <button
               type="button"
               className="dw-btn dw-btn-primary dw-btn-sm"
@@ -374,7 +403,16 @@ export function FileWorkspace({
               }}
             >
               <RefreshCw size={14} className={syncingNow ? 'spin' : undefined} aria-hidden="true" />
-              <span>{syncingNow ? 'Syncing...' : 'Sync now'}</span>
+              <span>{syncingNow ? 'Checking...' : 'Check now'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="dw-btn dw-btn-primary dw-btn-sm"
+              onClick={() => onRequestNewVersion(file)}
+            >
+              <Upload size={14} aria-hidden="true" />
+              <span>Upload new version</span>
             </button>
           )}
 
@@ -387,19 +425,8 @@ export function FileWorkspace({
               style={{ textDecoration: 'none' }}
             >
               <ExternalLink size={14} aria-hidden="true" />
-              <span>Open source</span>
+              <span>Open</span>
             </a>
-          )}
-
-          {file.access_mode === 'uploaded' && (
-            <button
-              type="button"
-              className="dw-btn dw-btn-primary dw-btn-sm"
-              onClick={() => onRequestNewVersion(file)}
-            >
-              <Upload size={14} aria-hidden="true" />
-              <span>Upload new version</span>
-            </button>
           )}
 
           {file.latest_raw_storage_path && (
@@ -414,26 +441,27 @@ export function FileWorkspace({
               }}
             >
               <Download size={14} aria-hidden="true" />
-              <span>Download latest</span>
+              <span>Download</span>
             </button>
           )}
 
           <button
             type="button"
-            className="dw-btn dw-btn-danger dw-btn-sm"
+            className="dw-btn dw-btn-ghost dw-btn-icon dw-danger-icon-btn"
             onClick={() => setConfirmRemove(true)}
             disabled={removing}
+            title="Stop tracking and delete history"
+            aria-label="Stop tracking and delete history"
           >
-            <Trash2 size={14} aria-hidden="true" />
-            <span>Remove</span>
+            <Trash2 size={15} aria-hidden="true" />
           </button>
         </div>
-      </div>
+      </header>
 
       {confirmRemove && (
-        <div className="dw-confirm-bar" role="alertdialog" aria-label="Confirm remove file">
+        <div className="dw-confirm-bar" role="alertdialog" aria-label="Confirm stop tracking">
           <span>
-            Delete <strong>{file.title}</strong> along with all stored snapshots, watch rules, and change logs? This cannot be undone.
+            Stop tracking <strong>{file.title}</strong> and delete all saved history and alerts? This cannot be undone.
           </span>
           <div className="dw-hub-actions">
             <button
@@ -447,11 +475,17 @@ export function FileWorkspace({
             <button
               type="button"
               className="dw-btn dw-btn-danger dw-btn-sm"
-              onClick={() => { void handleConfirmDelete(); }}
+              onClick={() => {
+                void handleConfirmDelete();
+              }}
               disabled={removing}
             >
-              {removing ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />}
-              <span>{removing ? 'Removing...' : 'Yes, delete'}</span>
+              {removing ? (
+                <Loader2 size={14} className="spin" aria-hidden="true" />
+              ) : (
+                <Trash2 size={14} aria-hidden="true" />
+              )}
+              <span>{removing ? 'Removing...' : 'Delete'}</span>
             </button>
           </div>
         </div>
@@ -478,48 +512,152 @@ export function FileWorkspace({
         </div>
       )}
 
-      <div className="dw-subtabs" role="tablist" aria-label="File view">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'preview'}
-          className={subTab === 'preview' ? 'dw-subtab-btn dw-subtab-btn-active' : 'dw-subtab-btn'}
-          onClick={() => setSubTab('preview')}
-        >
-          <FileText size={15} aria-hidden="true" />
-          <span>Content preview</span>
-        </button>
+      <div className="dw-underline-tabs" role="tablist" aria-label="File views">
         <button
           type="button"
           role="tab"
           aria-selected={subTab === 'changes'}
-          className={subTab === 'changes' ? 'dw-subtab-btn dw-subtab-btn-active' : 'dw-subtab-btn'}
+          className={subTab === 'changes' ? 'dw-utab dw-utab-active' : 'dw-utab'}
           onClick={() => setSubTab('changes')}
         >
           <Clock size={15} aria-hidden="true" />
-          <span>Change log ({changes.length})</span>
+          <span>Activity</span>
+          <span className="dw-utab-count">{changes.length}</span>
         </button>
+
         <button
           type="button"
           role="tab"
-          aria-selected={subTab === 'watchlist'}
-          className={subTab === 'watchlist' ? 'dw-subtab-btn dw-subtab-btn-active' : 'dw-subtab-btn'}
-          onClick={() => setSubTab('watchlist')}
+          aria-selected={subTab === 'preview'}
+          className={subTab === 'preview' ? 'dw-utab dw-utab-active' : 'dw-utab'}
+          onClick={() => setSubTab('preview')}
         >
-          <Eye size={15} aria-hidden="true" />
-          <span>Watchlist ({activeWatchCount})</span>
+          <FileText size={15} aria-hidden="true" />
+          <span>Content</span>
         </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'alerts'}
+          className={subTab === 'alerts' ? 'dw-utab dw-utab-active' : 'dw-utab'}
+          onClick={() => setSubTab('alerts')}
+        >
+          <Bell size={15} aria-hidden="true" />
+          <span>Keyword alerts</span>
+          {activeWatchCount > 0 && <span className="dw-utab-count">{activeWatchCount}</span>}
+        </button>
+
         <button
           type="button"
           role="tab"
           aria-selected={subTab === 'versions'}
-          className={subTab === 'versions' ? 'dw-subtab-btn dw-subtab-btn-active' : 'dw-subtab-btn'}
+          className={subTab === 'versions' ? 'dw-utab dw-utab-active' : 'dw-utab'}
           onClick={() => setSubTab('versions')}
         >
           <History size={15} aria-hidden="true" />
-          <span>Versions ({versions.length})</span>
+          <span>Versions</span>
+          <span className="dw-utab-count">{versions.length}</span>
         </button>
       </div>
+
+      {subTab === 'changes' && (
+        <div className="dw-timeline">
+          {metaLoading && changes.length === 0 ? (
+            <div className="dw-empty-box">
+              <Loader2 size={20} className="spin" aria-hidden="true" />
+              <p>Loading activity...</p>
+            </div>
+          ) : changes.length === 0 ? (
+            <div className="dw-empty-box">
+              <p>No edits recorded yet. Changes will appear here automatically.</p>
+            </div>
+          ) : (
+            changes.map((entry, idx) => {
+              const note = cleanNote(entry.diff_json);
+              const statsLine = formatStatsLine(entry.diff_stats, entry.change_type);
+              const matchedVersion = versions.find((v) => v.id === entry.to_version_id) ?? null;
+              const headline = describeChangeType(entry.change_type, entry.diff_stats);
+
+              return (
+                <article key={entry.id} className="dw-activity-card">
+                  <div className="dw-timeline-top">
+                    <div className="dw-activity-heading">
+                      <span
+                        className={
+                          entry.change_type === 'initial'
+                            ? 'dw-badge'
+                            : 'dw-badge dw-badge-info'
+                        }
+                      >
+                        {headline}
+                      </span>
+                      {matchedVersion && (
+                        <span className="dw-activity-ver">Version {matchedVersion.version_number}</span>
+                      )}
+                      {(entry.ai_status === 'pending' || entry.ai_status === 'batched') && (
+                        <span className="dw-badge dw-badge-info">
+                          <Loader2 size={11} className="spin" aria-hidden="true" />
+                          <span>Summarizing edits...</span>
+                        </span>
+                      )}
+                      {entry.ai_status === 'failed' && (
+                        <span
+                          className="dw-badge dw-badge-warn"
+                          title={entry.ai_error ?? 'Could not generate an AI summary.'}
+                        >
+                          Summary unavailable
+                        </span>
+                      )}
+                    </div>
+                    <span className="dw-helper-text">
+                      {formatIST(entry.changed_at || entry.detected_at)}
+                    </span>
+                  </div>
+
+                  {entry.ai_status === 'completed' && entry.ai_summary && (
+                    <div className="dw-ai-summary">
+                      <div className="dw-ai-summary-label">
+                        <Sparkles size={13} aria-hidden="true" />
+                        <span>AI summary</span>
+                      </div>
+                      <p>{entry.ai_summary}</p>
+                    </div>
+                  )}
+
+                  {note && <p className="dw-timeline-text">{note}</p>}
+
+                  <DiffDetailView
+                    changeId={entry.id}
+                    inlineDiffJson={entry.diff_json}
+                    diffStoragePath={entry.diff_storage_path}
+                    defaultExpanded={idx === 0 && entry.change_type !== 'initial'}
+                  />
+
+                  <div className="dw-timeline-meta">
+                    {(entry.author_name || entry.author_email) && (
+                      <span>Edited by {entry.author_name || entry.author_email}</span>
+                    )}
+                    {statsLine && <span>{statsLine}</span>}
+                    {matchedVersion?.snapshot_storage_path && (
+                      <button
+                        type="button"
+                        className="dw-link-action"
+                        onClick={() => {
+                          setSelectedVersionId(matchedVersion.id);
+                          setSubTab('preview');
+                        }}
+                      >
+                        View content
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+      )}
 
       {subTab === 'preview' && (
         <SnapshotViewer
@@ -536,97 +674,19 @@ export function FileWorkspace({
         />
       )}
 
-      {subTab === 'changes' && (
-        <div className="dw-timeline">
-          {metaLoading && changes.length === 0 ? (
-            <div className="dw-empty-box">
-              <Loader2 size={20} className="spin" aria-hidden="true" />
-              <p>Loading change log...</p>
-            </div>
-          ) : changes.length === 0 ? (
-            <div className="dw-empty-box">
-              <p>No change log entries yet.</p>
-            </div>
-          ) : (
-            changes.map((entry, idx) => {
-              const note = readNote(entry.diff_json);
-              const statsLine = formatStatsLine(entry.diff_stats);
-              const matchedVersion = versions.find((v) => v.id === entry.to_version_id) ?? null;
-
-              return (
-                <article key={entry.id} className="dw-timeline-card">
-                  <div className="dw-timeline-top">
-                    <div className="dw-badges-row" style={{ marginTop: 0 }}>
-                      <span className="dw-badge dw-badge-info">{entry.change_type}</span>
-                      {matchedVersion && (
-                        <span className="dw-badge">v{matchedVersion.version_number}</span>
-                      )}
-                      {entry.ai_status === 'completed' && entry.ai_summary && (
-                        <span className="dw-badge dw-badge-ok">AI summary</span>
-                      )}
-                      {(entry.ai_status === 'pending' || entry.ai_status === 'batched') && (
-                        <span className="dw-badge dw-badge-warn">AI summary pending (2-min batch)</span>
-                      )}
-                      {entry.ai_status === 'failed' && (
-                        <span
-                          className="dw-badge dw-badge-warn"
-                          title={entry.ai_error ?? 'AI summary could not be generated.'}
-                        >
-                          AI summary failed
-                        </span>
-                      )}
-                    </div>
-                    <span className="dw-helper-text">{formatIST(entry.changed_at || entry.detected_at)}</span>
-                  </div>
-
-                  {entry.ai_summary && (
-                    <p className="dw-timeline-text">{entry.ai_summary}</p>
-                  )}
-
-                  {note && (
-                    <p className="dw-timeline-text">{note}</p>
-                  )}
-
-                  <DiffDetailView
-                    changeId={entry.id}
-                    inlineDiffJson={entry.diff_json}
-                    diffStoragePath={entry.diff_storage_path}
-                    defaultExpanded={idx === 0 && entry.change_type !== 'initial'}
-                  />
-
-                  <div className="dw-timeline-meta">
-                    {(entry.author_name || entry.author_email) && (
-                      <span>Editor: {entry.author_name || entry.author_email}</span>
-                    )}
-                    {statsLine && <span>{statsLine}</span>}
-                    {matchedVersion?.snapshot_storage_path && (
-                      <button
-                        type="button"
-                        className="dw-btn dw-btn-secondary dw-btn-sm"
-                        onClick={() => {
-                          setSelectedVersionId(matchedVersion.id);
-                          setSubTab('preview');
-                        }}
-                      >
-                        Preview v{matchedVersion.version_number}
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })
-          )}
+      {subTab === 'alerts' && (
+        <div className="dw-panel-intro-wrap">
+          <p className="dw-panel-intro">
+            Get notified right away when specific words, numbers, or formulas appear or change in this file.
+          </p>
+          <WatchlistPanel
+            userId={userId}
+            fileId={file.id}
+            sourceType={file.source_type}
+            refreshSignal={refreshSignal}
+            onActiveCountChange={handleWatchCountChange}
+          />
         </div>
-      )}
-
-      {subTab === 'watchlist' && (
-        <WatchlistPanel
-          userId={userId}
-          fileId={file.id}
-          sourceType={file.source_type}
-          refreshSignal={refreshSignal}
-          onActiveCountChange={handleWatchCountChange}
-        />
       )}
 
       {subTab === 'versions' && (
@@ -638,50 +698,35 @@ export function FileWorkspace({
             </div>
           ) : versions.length === 0 ? (
             <div className="dw-empty-box">
-              <p>No versions saved yet.</p>
+              <p>No saved versions yet.</p>
             </div>
           ) : (
             versions.map((ver, idx) => {
               const isLatest = idx === 0;
               const isSelected = activeVersion?.id === ver.id;
-              const savings =
-                ver.snapshot_uncompressed_bytes > 0 && ver.snapshot_compressed_bytes > 0
-                  ? Math.max(
-                      0,
-                      Math.round(
-                        (1 - ver.snapshot_compressed_bytes / ver.snapshot_uncompressed_bytes) * 100
-                      )
-                    )
-                  : null;
 
               return (
-                <article key={ver.id} className="dw-timeline-card">
+                <article key={ver.id} className="dw-activity-card">
                   <div className="dw-timeline-top">
-                    <div className="dw-badges-row" style={{ marginTop: 0 }}>
-                      <span className="dw-badge dw-badge-info">v{ver.version_number}</span>
-                      {isLatest && <span className="dw-badge dw-badge-ok">Latest</span>}
+                    <div className="dw-activity-heading">
+                      <span className="dw-version-title">Version {ver.version_number}</span>
+                      {isLatest && <span className="dw-badge dw-badge-ok">Current</span>}
                       <span className="dw-badge">{versionOriginLabel(ver.origin)}</span>
-                      {ver.content_hash && (
-                        <span className="dw-hash-tag" title={ver.content_hash}>
-                          {ver.content_hash.slice(0, 10)}
-                        </span>
-                      )}
                     </div>
-                    <span className="dw-helper-text">{formatIST(ver.source_modified_at || ver.detected_at)}</span>
+                    <span className="dw-helper-text">
+                      {formatIST(ver.source_modified_at || ver.detected_at)}
+                    </span>
                   </div>
 
                   <div className="dw-timeline-meta">
                     {(ver.author_name || ver.author_email) && (
                       <span>By {ver.author_name || ver.author_email}</span>
                     )}
-                    <span>
-                      Compressed snapshot: {formatBytes(ver.snapshot_compressed_bytes)}
-                      {ver.snapshot_uncompressed_bytes > 0
-                        ? ` (from ${formatBytes(ver.snapshot_uncompressed_bytes)}${savings !== null ? `, -${savings}%` : ''})`
-                        : ''}
+                    <span title={ver.content_hash || undefined}>
+                      {formatBytes(ver.snapshot_compressed_bytes)} saved
                     </span>
                     {ver.raw_upload_size_bytes > 0 && (
-                      <span>Original upload: {formatBytes(ver.raw_upload_size_bytes)}</span>
+                      <span>Original file: {formatBytes(ver.raw_upload_size_bytes)}</span>
                     )}
                   </div>
 
@@ -689,13 +734,15 @@ export function FileWorkspace({
                     {ver.snapshot_storage_path && (
                       <button
                         type="button"
-                        className={isSelected ? 'dw-btn dw-btn-primary dw-btn-sm' : 'dw-btn dw-btn-secondary dw-btn-sm'}
+                        className={
+                          isSelected ? 'dw-btn dw-btn-primary dw-btn-sm' : 'dw-btn dw-btn-secondary dw-btn-sm'
+                        }
                         onClick={() => {
                           setSelectedVersionId(ver.id);
                           setSubTab('preview');
                         }}
                       >
-                        {isSelected ? 'Viewing in preview' : 'Preview this version'}
+                        {isSelected ? 'Viewing content' : 'Open version'}
                       </button>
                     )}
 

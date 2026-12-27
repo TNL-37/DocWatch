@@ -103,8 +103,7 @@ export async function generateBatchChangeSummary(params: {
         }
       ],
       generationConfig: {
-        temperature: 0.2,
-        maxOutputTokens: 220
+        maxOutputTokens: 350
       }
     }),
     signal: AbortSignal.timeout(25_000)

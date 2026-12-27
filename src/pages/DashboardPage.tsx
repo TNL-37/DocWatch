@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Bell,
   CheckCircle2,
-  Clock,
   FolderOpen,
   Link2,
   Loader2,
@@ -13,7 +12,7 @@ import {
   Upload,
   X
 } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AddSourceModal, type ModalMode } from '../components/AddSourceModal';
 import { AlertsInbox } from '../components/AlertsInbox';
 import { AppShell } from '../components/AppShell';
@@ -24,14 +23,13 @@ import { StorageMeter } from '../components/StorageMeter';
 import { useAuth } from '../hooks/useAuth';
 import {
   activateOrOpenTab,
-  closeUserTab,
   fetchStorageUsage,
   listTrackedFiles,
   listUserTabs
 } from '../lib/filesApi';
 import { accessModeLabel, sourceTypeLabel } from '../lib/format';
 import { supabase } from '../lib/supabase';
-import { formatCurrentIST, formatIST } from '../lib/time';
+import { formatIST } from '../lib/time';
 import {
   deleteWatchAlert,
   listWatchAlerts,
@@ -50,8 +48,31 @@ interface ModalRequest {
   updateTargetFile: TrackedFile | null;
 }
 
+function formatRelativeTime(iso: string | null | undefined): string {
+  if (!iso) {
+    return 'Not checked yet';
+  }
+  const ts = new Date(iso).getTime();
+  if (!Number.isFinite(ts)) {
+    return formatIST(iso);
+  }
+  const diffSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (diffSec < 60) {
+    return 'Just now';
+  }
+  const diffMin = Math.round(diffSec / 60);
+  if (diffMin < 60) {
+    return `${diffMin}m ago`;
+  }
+  const diffHr = Math.round(diffMin / 60);
+  if (diffHr < 24) {
+    return `${diffHr}h ago`;
+  }
+  return formatIST(iso);
+}
+
 export function DashboardPage() {
-  const { user, profile, googleConnection, accountNotice, refreshAccountData } = useAuth();
+  const { user, googleConnection, accountNotice } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const userId = user?.id ?? null;
 
@@ -62,7 +83,6 @@ export function DashboardPage() {
   const [storageUsage, setStorageUsage] = useState<StorageUsage | null>(null);
   const [loading, setLoading] = useState(true);
   const [storageLoading, setStorageLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -94,7 +114,7 @@ export function DashboardPage() {
       setTabs(nextTabs);
       setAlerts(nextAlerts);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Could not load tracked files.');
+      setLoadError(err instanceof Error ? err.message : 'Could not load your files.');
     } finally {
       setLoading(false);
     }
@@ -180,6 +200,7 @@ export function DashboardPage() {
       if (!userId) {
         return;
       }
+      setAlertsOpen(false);
       setTabs((prev) => {
         const exists = prev.some((t) => t.file_id === fileId);
         const updated = prev.map((t) => ({ ...t, is_active: t.file_id === fileId }));
@@ -217,7 +238,7 @@ export function DashboardPage() {
     };
   }, []);
 
-  // Open deep-linked file from device push notifications (/?file=<uuid>)
+  // Open deep-linked file from push notifications (/?file=<uuid>)
   const fileParam = searchParams.get('file');
   useEffect(() => {
     if (!fileParam || loading || !userId) {
@@ -241,12 +262,6 @@ export function DashboardPage() {
     void syncDeepLink();
   }, [fileParam, files, loading, searchParams, setSearchParams, userId]);
 
-  const greetingName =
-    profile?.full_name ||
-    (typeof user?.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : '') ||
-    user?.email ||
-    'there';
-
   const filteredFiles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) {
@@ -258,32 +273,15 @@ export function DashboardPage() {
     });
   }, [files, searchQuery]);
 
-  const openTabsWithFiles = useMemo(() => {
-    const fileMap = new Map<string, TrackedFile>();
-    for (const f of files) {
-      fileMap.set(f.id, f);
+  const activeFile = useMemo(() => {
+    const activeTab = tabs.find((t) => t.is_active);
+    if (!activeTab) {
+      return null;
     }
-    return tabs
-      .map((tab) => ({ tab, file: fileMap.get(tab.file_id) ?? null }))
-      .filter((entry): entry is { tab: UserTab; file: TrackedFile } => entry.file !== null);
+    return files.find((f) => f.id === activeTab.file_id) ?? null;
   }, [files, tabs]);
 
-  const activeFile = useMemo(() => {
-    const activeEntry = openTabsWithFiles.find((entry) => entry.tab.is_active);
-    return activeEntry?.file ?? null;
-  }, [openTabsWithFiles]);
-
-  async function handleRefresh() {
-    if (!userId) {
-      return;
-    }
-    setRefreshing(true);
-    await Promise.all([refreshAccountData(), reloadAllData(userId)]);
-    setWorkspaceRefreshSignal((prev) => prev + 1);
-    setRefreshing(false);
-  }
-
-  async function handleSyncAllLinks() {
+  async function handleCheckAllUpdates() {
     if (!userId) {
       return;
     }
@@ -292,46 +290,24 @@ export function DashboardPage() {
     try {
       const results = await syncFileNow();
       if (results.length === 0) {
-        setToastNotice('No active Google Docs, Sheets, or Drive links to sync.');
+        setToastNotice('No Google links to check right now.');
       } else {
         const updatedCount = results.filter((r) => r.status === 'updated').length;
         const unchangedCount = results.filter((r) => r.status === 'unchanged').length;
         const errorCount = results.filter((r) => r.status === 'error' || r.status === 'access_lost').length;
-        const parts = [`Checked ${results.length} link${results.length === 1 ? '' : 's'}`];
+        const parts = [`Checked ${results.length} file${results.length === 1 ? '' : 's'}`];
         if (updatedCount > 0) parts.push(`${updatedCount} updated`);
-        if (unchangedCount > 0) parts.push(`${unchangedCount} unchanged`);
+        if (unchangedCount > 0) parts.push(`${unchangedCount} up to date`);
         if (errorCount > 0) parts.push(`${errorCount} need attention`);
         setToastNotice(`${parts.join(' · ')}.`);
       }
       await reloadAllData(userId);
       setWorkspaceRefreshSignal((prev) => prev + 1);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Could not sync links.');
+      setLoadError(err instanceof Error ? err.message : 'Could not check for updates.');
     } finally {
       setSyncingAll(false);
     }
-  }
-
-  async function handleCloseTab(fileId: string) {
-    if (!userId) {
-      return;
-    }
-    const remaining = openTabsWithFiles.filter((entry) => entry.tab.file_id !== fileId);
-    const wasActive = openTabsWithFiles.some(
-      (entry) => entry.tab.file_id === fileId && entry.tab.is_active
-    );
-    const fallbackId = wasActive && remaining.length > 0 ? remaining[remaining.length - 1].file.id : null;
-
-    setTabs((prev) =>
-      prev
-        .filter((t) => t.file_id !== fileId)
-        .map((t) => ({
-          ...t,
-          is_active: fallbackId ? t.file_id === fallbackId : wasActive ? false : t.is_active
-        }))
-    );
-
-    await closeUserTab(userId, fileId, fallbackId).catch(() => undefined);
   }
 
   function openModal(mode: ModalMode, updateTargetFile: TrackedFile | null = null) {
@@ -344,201 +320,63 @@ export function DashboardPage() {
 
   return (
     <AppShell>
-      <div className="dw-hub">
-        <header className="dw-hub-header">
-          <div className="dw-hub-title-block">
-            <h1>Welcome, {greetingName}</h1>
-            <p className="dw-hub-subtitle">
-              <Clock size={14} aria-hidden="true" />
-              <span>{formatCurrentIST()}</span>
-            </p>
-          </div>
-
-          <div className="dw-hub-actions">
-            <div className="dw-search-box">
-              <Search size={15} className="dw-search-icon" aria-hidden="true" />
-              <input
-                type="text"
-                className="dw-search-input"
-                placeholder="Search tracked files..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label="Search tracked files"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  className="dw-search-clear"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
-                >
-                  <X size={13} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-
-            <button
-              type="button"
-              className="dw-btn dw-btn-secondary"
-              onClick={() => setAlertsOpen((prev) => !prev)}
-            >
-              <Bell size={15} aria-hidden="true" />
-              <span>Alerts</span>
-              {unreadAlertsCount > 0 && <span className="dw-unread-badge">{unreadAlertsCount}</span>}
-            </button>
-
-            <button
-              type="button"
-              className="dw-btn dw-btn-secondary"
-              onClick={() => {
-                void handleSyncAllLinks();
-              }}
-              disabled={syncingAll}
-            >
-              <RefreshCw size={15} className={syncingAll ? 'spin' : undefined} aria-hidden="true" />
-              <span>{syncingAll ? 'Syncing...' : 'Sync links'}</span>
-            </button>
-
-            <button
-              type="button"
-              className="dw-btn dw-btn-secondary"
-              onClick={() => {
-                void handleRefresh();
-              }}
-              disabled={refreshing}
-            >
-              <RefreshCw size={15} className={refreshing ? 'spin' : undefined} aria-hidden="true" />
-              <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
-            </button>
-
-            <button
-              type="button"
-              className="dw-btn dw-btn-primary"
-              onClick={() => openModal('link')}
-            >
-              <Plus size={16} aria-hidden="true" />
-              <span>Add file / link</span>
-            </button>
-          </div>
-        </header>
-
-        {alertsOpen && userId && (
-          <AlertsInbox
-            alerts={alerts}
-            unreadCount={unreadAlertsCount}
-            onClose={() => setAlertsOpen(false)}
-            onOpenAlert={(alert) => {
-              setAlertsOpen(false);
-              if (!alert.is_read) {
-                setAlerts((prev) =>
-                  prev.map((item) => (item.id === alert.id ? { ...item, is_read: true } : item))
-                );
-                void markAlertRead(userId, alert.id).catch(() => undefined);
-              }
-              void handleOpenFile(alert.file_id);
-            }}
-            onMarkAllRead={() => {
-              setAlerts((prev) => prev.map((item) => ({ ...item, is_read: true })));
-              void markAllAlertsRead(userId).catch(() => undefined);
-            }}
-            onDeleteAlert={(alertId) => {
-              setAlerts((prev) => prev.filter((item) => item.id !== alertId));
-              void deleteWatchAlert(userId, alertId).catch(() => undefined);
-            }}
-          />
-        )}
-
-        {accountNotice && (
-          <div className="dw-notice dw-notice-info" role="status" style={{ marginTop: 0 }}>
-            <AlertCircle size={16} aria-hidden="true" />
-            <span>{accountNotice}</span>
-          </div>
-        )}
-
-        {toastNotice && (
-          <div className="dw-notice dw-notice-success" role="status" style={{ marginTop: 0 }}>
-            <CheckCircle2 size={16} aria-hidden="true" />
-            <span style={{ flex: 1 }}>{toastNotice}</span>
-            <button
-              type="button"
-              className="dw-btn dw-btn-ghost dw-btn-icon"
-              onClick={() => setToastNotice(null)}
-              aria-label="Dismiss message"
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-
-        {loadError && (
-          <div className="dw-notice dw-notice-error" role="alert" style={{ marginTop: 0 }}>
-            <AlertCircle size={16} aria-hidden="true" />
-            <span>{loadError}</span>
-          </div>
-        )}
-
-        <StorageMeter usage={storageUsage} loading={storageLoading} error={storageError} />
-
-        {openTabsWithFiles.length > 0 && (
-          <nav className="dw-tabs-strip" aria-label="Open file tabs">
-            {openTabsWithFiles.map(({ tab, file }) => (
-              <div
-                key={tab.file_id}
-                className={tab.is_active ? 'dw-tab-item dw-tab-item-active' : 'dw-tab-item'}
-              >
-                <button
-                  type="button"
-                  className="dw-tab-open-btn"
-                  onClick={() => {
-                    void handleOpenFile(file.id);
-                  }}
-                  title={file.title}
-                >
-                  <span className={`dw-status-dot dw-dot-${file.status}`} aria-hidden="true" />
-                  <SourceIcon sourceType={file.source_type} size="sm" />
-                  <span className="dw-tab-title">{file.title}</span>
-                </button>
-                <button
-                  type="button"
-                  className="dw-tab-close-btn"
-                  onClick={() => {
-                    void handleCloseTab(file.id);
-                  }}
-                  aria-label={`Close ${file.title}`}
-                >
-                  <X size={13} aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-          </nav>
-        )}
-
-        <div className="dw-workspace-grid">
-          <aside className="dw-sidebar" aria-label="Tracked files">
+      <div className="dw-app">
+        <div className="dw-app-grid">
+          <aside className="dw-sidebar" aria-label="Your tracked files">
             <div className="dw-sidebar-head">
-              <h2>Tracked files</h2>
-              <span className="dw-count-pill">
-                {searchQuery.trim() ? `${filteredFiles.length} / ${files.length}` : files.length}
-              </span>
+              <h2>Your files</h2>
+              <button
+                type="button"
+                className="dw-btn dw-btn-primary dw-btn-sm"
+                onClick={() => openModal('link')}
+              >
+                <Plus size={14} aria-hidden="true" />
+                <span>Add</span>
+              </button>
             </div>
+
+            {files.length > 0 && (
+              <div className="dw-search-box">
+                <Search size={14} className="dw-search-icon" aria-hidden="true" />
+                <input
+                  type="text"
+                  className="dw-search-input"
+                  placeholder="Search files..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="Search files"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    className="dw-search-clear"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                  >
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )}
 
             {loading ? (
-              <div className="dw-empty-box">
-                <Loader2 size={20} className="spin" aria-hidden="true" />
+              <div className="dw-empty-box dw-empty-compact">
+                <Loader2 size={18} className="spin" aria-hidden="true" />
                 <p>Loading files...</p>
               </div>
             ) : filteredFiles.length === 0 ? (
-              <div className="dw-empty-box">
+              <div className="dw-empty-box dw-empty-compact">
                 <p>
                   {searchQuery.trim()
-                    ? `No tracked files match "${searchQuery.trim()}".`
-                    : 'No files tracked yet. Add a link, browse Drive, or upload a file.'}
+                    ? `No match for "${searchQuery.trim()}".`
+                    : 'No files yet. Click Add to start watching a doc, sheet, or upload.'}
                 </p>
               </div>
             ) : (
               <div className="dw-file-list">
                 {filteredFiles.map((item) => {
                   const isActive = activeFile?.id === item.id;
+                  const showStatusDot = item.status !== 'active';
                   return (
                     <button
                       key={item.id}
@@ -554,11 +392,15 @@ export function DashboardPage() {
                           {item.title}
                         </span>
                         <span className="dw-file-row-meta">
-                          <span>v{item.latest_version_number}</span>
-                          <span>·</span>
+                          {showStatusDot && (
+                            <span
+                              className={`dw-status-dot dw-dot-${item.status}`}
+                              aria-hidden="true"
+                            />
+                          )}
                           <span>{sourceTypeLabel(item.source_type)}</span>
                           <span>·</span>
-                          <span>{formatIST(item.last_synced_at || item.updated_at)}</span>
+                          <span>{formatRelativeTime(item.last_synced_at || item.updated_at)}</span>
                         </span>
                       </div>
                     </button>
@@ -566,9 +408,108 @@ export function DashboardPage() {
                 })}
               </div>
             )}
+
+            <div className="dw-sidebar-footer">
+              <div className="dw-sidebar-tools">
+                <button
+                  type="button"
+                  className={alertsOpen ? 'dw-tool-btn dw-tool-btn-active' : 'dw-tool-btn'}
+                  onClick={() => setAlertsOpen((prev) => !prev)}
+                >
+                  <Bell size={14} aria-hidden="true" />
+                  <span>Alerts</span>
+                  {unreadAlertsCount > 0 && (
+                    <span className="dw-unread-badge">{unreadAlertsCount}</span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  className="dw-tool-btn"
+                  onClick={() => {
+                    void handleCheckAllUpdates();
+                  }}
+                  disabled={syncingAll}
+                  title="Check all Google Docs, Sheets, and Drive links for new edits"
+                >
+                  <RefreshCw size={14} className={syncingAll ? 'spin' : undefined} aria-hidden="true" />
+                  <span>{syncingAll ? 'Checking...' : 'Check updates'}</span>
+                </button>
+              </div>
+
+              <StorageMeter usage={storageUsage} loading={storageLoading} error={storageError} />
+            </div>
           </aside>
 
-          <main className="dw-main-panel">
+          <main className="dw-main-canvas">
+            {activeFile && googleConnection?.status === 'needs_reauth' && (
+              <div className="dw-notice dw-notice-warn" role="status" style={{ marginTop: 0 }}>
+                <AlertCircle size={16} aria-hidden="true" />
+                <span>
+                  Google Drive access expired.{' '}
+                  <Link to="/settings" className="dw-inline-link">
+                    Reconnect in Settings
+                  </Link>{' '}
+                  to keep tracking edits automatically.
+                </span>
+              </div>
+            )}
+
+            {accountNotice && (
+              <div className="dw-notice dw-notice-info" role="status" style={{ marginTop: 0 }}>
+                <AlertCircle size={16} aria-hidden="true" />
+                <span>{accountNotice}</span>
+              </div>
+            )}
+
+            {toastNotice && (
+              <div className="dw-notice dw-notice-success" role="status" style={{ marginTop: 0 }}>
+                <CheckCircle2 size={16} aria-hidden="true" />
+                <span style={{ flex: 1 }}>{toastNotice}</span>
+                <button
+                  type="button"
+                  className="dw-btn dw-btn-ghost dw-btn-icon"
+                  onClick={() => setToastNotice(null)}
+                  aria-label="Dismiss message"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            {loadError && (
+              <div className="dw-notice dw-notice-error" role="alert" style={{ marginTop: 0 }}>
+                <AlertCircle size={16} aria-hidden="true" />
+                <span>{loadError}</span>
+              </div>
+            )}
+
+            {alertsOpen && userId && (
+              <AlertsInbox
+                alerts={alerts}
+                unreadCount={unreadAlertsCount}
+                onClose={() => setAlertsOpen(false)}
+                onOpenAlert={(alert) => {
+                  setAlertsOpen(false);
+                  if (!alert.is_read) {
+                    setAlerts((prev) =>
+                      prev.map((item) => (item.id === alert.id ? { ...item, is_read: true } : item))
+                    );
+                    void markAlertRead(userId, alert.id).catch(() => undefined);
+                  }
+                  void handleOpenFile(alert.file_id);
+                }}
+                onMarkAllRead={() => {
+                  setAlerts((prev) => prev.map((item) => ({ ...item, is_read: true })));
+                  void markAllAlertsRead(userId).catch(() => undefined);
+                }}
+                onDeleteAlert={(alertId) => {
+                  setAlerts((prev) => prev.filter((item) => item.id !== alertId));
+                  void deleteWatchAlert(userId, alertId).catch(() => undefined);
+                }}
+              />
+            )}
+
             {activeFile && userId ? (
               <FileWorkspace
                 key={activeFile.id}
@@ -583,7 +524,7 @@ export function DashboardPage() {
                   setFiles((prev) => prev.filter((item) => item.id !== removedId));
                   setTabs((prev) => prev.filter((tab) => tab.file_id !== removedId));
                   setAlerts((prev) => prev.filter((alert) => alert.file_id !== removedId));
-                  setToastNotice('File and its stored history were removed.');
+                  setToastNotice('Stopped tracking and removed stored history.');
                   if (userId) {
                     void reloadAllData(userId);
                   }
@@ -596,41 +537,56 @@ export function DashboardPage() {
                 }}
               />
             ) : (
-              <>
-                <section className="dw-card">
+              <div className="dw-welcome-stack">
+                <section className="dw-card dw-welcome-card">
+                  <div className="dw-welcome-head">
+                    <h1>{files.length === 0 ? 'Start watching a file' : 'Select a file to inspect'}</h1>
+                    <p>
+                      DocWatch automatically spots edits, saves a timeline of every version, and writes plain-English AI summaries.
+                    </p>
+                  </div>
+
                   <div className="dw-quick-grid">
                     <button
                       type="button"
                       className="dw-quick-card"
                       onClick={() => openModal('link')}
                     >
-                      <Link2 size={20} color="#2563eb" aria-hidden="true" />
-                      <strong>Paste live link</strong>
-                      <span>Track a Google Doc, Google Sheet, or Drive file URL with live updates.</span>
+                      <span className="dw-quick-icon dw-tone-doc">
+                        <Link2 size={18} aria-hidden="true" />
+                      </span>
+                      <strong>Paste a Google link</strong>
+                      <span>Watch any Google Doc, Sheet, or Drive URL for changes.</span>
                     </button>
+
                     <button
                       type="button"
                       className="dw-quick-card"
                       onClick={() => openModal('drive')}
                     >
-                      <FolderOpen size={20} color="#047857" aria-hidden="true" />
-                      <strong>Browse Google Drive</strong>
-                      <span>Search My Drive &amp; Shared with me to start tracking existing files.</span>
+                      <span className="dw-quick-icon dw-tone-sheet">
+                        <FolderOpen size={18} aria-hidden="true" />
+                      </span>
+                      <strong>Pick from Google Drive</strong>
+                      <span>Browse your Drive files and add one in a single click.</span>
                     </button>
+
                     <button
                       type="button"
                       className="dw-quick-card"
                       onClick={() => openModal('upload')}
                     >
-                      <Upload size={20} color="#7c3aed" aria-hidden="true" />
-                      <strong>Upload file (50 MB)</strong>
-                      <span>Resumable upload for .docx, .xlsx, .csv, .pdf, and .txt with version history.</span>
+                      <span className="dw-quick-icon dw-tone-pdf">
+                        <Upload size={18} aria-hidden="true" />
+                      </span>
+                      <strong>Upload a file</strong>
+                      <span>Drop in a .docx, .xlsx, .csv, .pdf, or .txt (up to 50 MB).</span>
                     </button>
                   </div>
                 </section>
 
                 <GoogleConnectCard returnTo="/" />
-              </>
+              </div>
             )}
           </main>
         </div>

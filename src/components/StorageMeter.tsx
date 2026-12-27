@@ -11,13 +11,10 @@ interface StorageMeterProps {
 export function StorageMeter({ usage, loading, error }: StorageMeterProps) {
   if (error) {
     return (
-      <div className="dw-storage-bar dw-storage-bar-warn" role="status">
-        <div className="dw-storage-top">
-          <span className="dw-storage-label">
-            <AlertCircle size={15} aria-hidden="true" />
-            <span>Storage meter unavailable</span>
-          </span>
-          <span className="dw-storage-meta">{error}</span>
+      <div className="dw-storage-compact dw-storage-compact-warn" role="status" title={error}>
+        <div className="dw-storage-compact-row">
+          <AlertCircle size={13} aria-hidden="true" />
+          <span>Storage info unavailable</span>
         </div>
       </div>
     );
@@ -39,38 +36,38 @@ export function StorageMeter({ usage, loading, error }: StorageMeterProps) {
   }
 
   return (
-    <section
-      className={isWarning ? 'dw-storage-bar dw-storage-bar-warn' : 'dw-storage-bar'}
+    <div
+      className={isWarning ? 'dw-storage-compact dw-storage-compact-warn' : 'dw-storage-compact'}
       aria-label="Storage usage"
     >
-      <div className="dw-storage-top">
-        <span className="dw-storage-label">
-          <HardDrive size={15} aria-hidden="true" />
-          <span>
-            {loading && !usage
-              ? 'Calculating storage...'
-              : `Storage used: ${formatBytes(usedBytes)} / ${formatBytes(limitBytes)} (${percent}%)`}
-          </span>
+      <div className="dw-storage-compact-row">
+        <span className="dw-storage-compact-label">
+          <HardDrive size={13} aria-hidden="true" />
+          <span>Storage</span>
         </span>
-        {usage && (
-          <span className="dw-storage-meta">
-            <span>{usage.file_count} files</span>
-            <span>{usage.version_count} versions</span>
-            <span>Latest originals: {formatBytes(usage.raw_latest_bytes)}</span>
-            <span>Compressed history: {formatBytes(usage.compressed_snapshots_bytes)}</span>
-          </span>
-        )}
+        <span className="dw-storage-compact-val">
+          {loading && !usage ? '...' : `${formatBytes(usedBytes)} / ${formatBytes(limitBytes)}`}
+        </span>
       </div>
 
-      <div className="dw-progress-track" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-        <div className={fillClass} style={{ width: `${Math.max(ratio * 100, usedBytes > 0 ? 1 : 0)}%` }} />
+      <div
+        className="dw-progress-track"
+        role="progressbar"
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div
+          className={fillClass}
+          style={{ width: `${Math.max(ratio * 100, usedBytes > 0 ? 2 : 0)}%` }}
+        />
       </div>
 
       {isWarning && (
         <p className="dw-storage-warn-text">
-          You have crossed {Math.round(threshold * 100)}% of your storage cap. Consider removing large unused files so background tracking continues uninterrupted.
+          Over {Math.round(threshold * 100)}% full. Remove unused files to keep tracking running.
         </p>
       )}
-    </section>
+    </div>
   );
 }

@@ -11,7 +11,7 @@ type ThemeMode = 'light' | 'dark';
 
 function getInitialTheme(): ThemeMode {
   if (typeof window === 'undefined') {
-    return 'light';
+    return 'dark';
   }
   const saved = window.localStorage.getItem('docwatch-theme');
   if (saved === 'light' || saved === 'dark') {
@@ -50,7 +50,7 @@ export function AppShell({ children }: AppShellProps) {
         <div className="top-bar-inner">
           <NavLink to="/" className="brand-link" aria-label="DocWatch home">
             <span className="logo-mark" aria-hidden="true">
-              <Activity size={20} />
+              <Activity size={19} />
             </span>
             <span className="brand-name">DocWatch</span>
           </NavLink>
@@ -61,14 +61,14 @@ export function AppShell({ children }: AppShellProps) {
               end
               className={({ isActive }) => (isActive ? 'nav-pill active' : 'nav-pill')}
             >
-              <FileText size={16} aria-hidden="true" />
-              <span>Hub</span>
+              <FileText size={15} aria-hidden="true" />
+              <span>Files</span>
             </NavLink>
             <NavLink
               to="/settings"
               className={({ isActive }) => (isActive ? 'nav-pill active' : 'nav-pill')}
             >
-              <Settings size={16} aria-hidden="true" />
+              <Settings size={15} aria-hidden="true" />
               <span>Settings</span>
             </NavLink>
           </nav>
@@ -92,6 +92,7 @@ export function AppShell({ children }: AppShellProps) {
             <span className="user-chip" title={displayName}>
               {displayName}
             </span>
+
             <button
               type="button"
               className="btn btn-ghost btn-icon-label"
@@ -116,7 +117,7 @@ export function AppShell({ children }: AppShellProps) {
           className={({ isActive }) => (isActive ? 'bottom-nav-item active' : 'bottom-nav-item')}
         >
           <FileText size={20} aria-hidden="true" />
-          <span>Hub</span>
+          <span>Files</span>
         </NavLink>
         <NavLink
           to="/settings"
