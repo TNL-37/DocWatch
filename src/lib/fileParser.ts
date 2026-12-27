@@ -945,38 +945,60 @@ export async function parsePdfBuffer(bytes: Uint8Array, title: string): Promise<
     useSystemFonts: true
   });
 
-  const pdf = await loadingTask.promise;
   try {
+    const pdf = await loadingTask.promise;
     const totalPages = pdf.numPages;
     const limit = Math.min(totalPages, MAX_PDF_PAGES);
     const blocks: TextBlock[] = [];
     let totalChars = 0;
     let capped = totalPages > MAX_PDF_PAGES;
 
-    for (let pageNum = 1; pageNum <= limit; pageNum += 1) {
+    const extractSinglePage = async (pageNum: number): Promise<string> => {
       const page = await pdf.getPage(pageNum);
-      const textContent = await page.getTextContent();
-      const lines: string[] = [];
-      let currentLine = '';
+      try {
+        const textContent = await page.getTextContent();
+        const lines: string[] = [];
+        let currentLine = '';
 
-      for (const item of textContent.items) {
-        if (!('str' in item) || typeof item.str !== 'string') {
+        for (const item of textContent.items) {
+          if (!('str' in item) || typeof item.str !== 'string') {
+            continue;
+          }
+          currentLine += item.str;
+          if ('hasEOL' in item && item.hasEOL) {
+            if (currentLine.trim()) {
+              lines.push(currentLine.trimEnd());
+            }
+            currentLine = '';
+          }
+        }
+        if (currentLine.trim()) {
+          lines.push(currentLine.trimEnd());
+        }
+        return lines.join('\n').trim();
+      } finally {
+        page.cleanup();
+      }
+    };
+
+    const BATCH_SIZE = 4;
+    const readPagesInBatches = async (startPage: number): Promise<void> => {
+      if (startPage > limit) {
+        return;
+      }
+      const endPage = Math.min(limit, startPage + BATCH_SIZE - 1);
+      const pageNumbers: number[] = [];
+      for (let pageNum = startPage; pageNum <= endPage; pageNum += 1) {
+        pageNumbers.push(pageNum);
+      }
+
+      const pageTexts = await Promise.all(pageNumbers.map((pageNum) => extractSinglePage(pageNum)));
+      for (let i = 0; i < pageNumbers.length; i += 1) {
+        const pageNum = pageNumbers[i];
+        const pageText = pageTexts[i];
+        if (!pageText) {
           continue;
         }
-        currentLine += item.str;
-        if ('hasEOL' in item && item.hasEOL) {
-          if (currentLine.trim()) {
-            lines.push(currentLine.trimEnd());
-          }
-          currentLine = '';
-        }
-      }
-      if (currentLine.trim()) {
-        lines.push(currentLine.trimEnd());
-      }
-
-      const pageText = lines.join('\n').trim();
-      if (pageText) {
         if (totalChars + pageText.length > MAX_PDF_CHARS) {
           capped = true;
           const remaining = Math.max(0, MAX_PDF_CHARS - totalChars);
@@ -989,7 +1011,7 @@ export async function parsePdfBuffer(bytes: Uint8Array, title: string): Promise<
             });
             totalChars += remaining;
           }
-          break;
+          return;
         }
         blocks.push({
           id: `pg-${pageNum}`,
@@ -999,7 +1021,11 @@ export async function parsePdfBuffer(bytes: Uint8Array, title: string): Promise<
         });
         totalChars += pageText.length;
       }
-    }
+
+      await readPagesInBatches(endPage + 1);
+    };
+
+    await readPagesInBatches(1);
 
     const isScannedPdf = totalChars < 25;
     let note: string | undefined;
@@ -1023,7 +1049,7 @@ export async function parsePdfBuffer(bytes: Uint8Array, title: string): Promise<
       note
     });
   } finally {
-    await pdf.destroy();
+    await loadingTask.destroy();
   }
 }
 
