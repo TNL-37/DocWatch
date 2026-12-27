@@ -12,6 +12,23 @@ interface AlertsInboxProps {
   onClose: () => void;
 }
 
+function formatAlertBadge(ruleType: string): string {
+  switch (ruleType) {
+    case 'file_change':
+      return 'File updated';
+    case 'keyword':
+      return 'Keyword alert';
+    case 'cell':
+      return 'Cell alert';
+    case 'row':
+      return 'Row alert';
+    case 'formula':
+      return 'Formula alert';
+    default:
+      return 'Alert';
+  }
+}
+
 export function AlertsInbox({
   alerts,
   unreadCount,
@@ -21,10 +38,10 @@ export function AlertsInbox({
   onClose
 }: AlertsInboxProps) {
   return (
-    <section className="dw-alerts-panel" aria-label="Recent change alerts">
+    <section className="dw-alerts-panel" aria-label="Recent alerts">
       <div className="dw-alerts-head">
         <h2>
-          Change &amp; watchlist alerts {unreadCount > 0 ? `(${unreadCount} unread)` : ''}
+          Recent alerts{unreadCount > 0 ? ` (${unreadCount} new)` : ''}
         </h2>
         <div className="dw-hub-actions">
           {unreadCount > 0 && (
@@ -46,7 +63,7 @@ export function AlertsInbox({
 
       {alerts.length === 0 ? (
         <div className="dw-empty-box" style={{ padding: '1rem' }}>
-          <p>No alerts yet. Sync a linked file or trigger a watch rule to see alerts here.</p>
+          <p>No alerts yet. When a tracked file changes or triggers a keyword alert, it will appear here.</p>
         </div>
       ) : (
         <div className="dw-alerts-list">
@@ -62,7 +79,7 @@ export function AlertsInbox({
               >
                 <div className="dw-badges-row" style={{ marginTop: 0 }}>
                   <span className={alert.rule_type === 'file_change' ? 'dw-badge' : 'dw-badge dw-badge-info'}>
-                    {alert.rule_type === 'file_change' ? 'file update' : `${alert.rule_type} watch`}
+                    {formatAlertBadge(alert.rule_type)}
                   </span>
                   {alert.location && <span className="dw-badge">{alert.location}</span>}
                   {!alert.is_read && <span className="dw-badge dw-badge-warn">New</span>}

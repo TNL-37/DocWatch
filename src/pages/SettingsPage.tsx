@@ -30,7 +30,7 @@ export function SettingsPage() {
         <section className="page-header">
           <div>
             <h1>Settings</h1>
-            <p className="muted-text">Account, Google Drive connection, notifications, and privacy controls.</p>
+            <p className="muted-text">Manage your account, Google Drive connection, notifications, and session.</p>
           </div>
         </section>
 

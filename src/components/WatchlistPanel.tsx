@@ -22,13 +22,26 @@ interface WatchlistPanelProps {
 function rulePlaceholder(ruleType: WatchRuleType): string {
   switch (ruleType) {
     case 'cell':
-      return 'e.g. B2 or C2:C20 or Sheet1!D4';
+      return 'e.g. B2, C2:C20, or Sheet1!D4';
     case 'row':
       return 'e.g. 5 or 5:12';
     case 'formula':
-      return 'e.g. SUM or VLOOKUP or * for any';
+      return 'e.g. SUM, VLOOKUP, or * for any';
     case 'keyword':
       return 'e.g. approved, deadline, invoice';
+  }
+}
+
+function formatRuleTypeLabel(ruleType: WatchRuleType): string {
+  switch (ruleType) {
+    case 'cell':
+      return 'Cell';
+    case 'row':
+      return 'Row';
+    case 'formula':
+      return 'Formula';
+    case 'keyword':
+      return 'Keyword';
   }
 }
 
@@ -73,7 +86,7 @@ export function WatchlistPanel({
         if (!active) {
           return;
         }
-        setError(err instanceof Error ? err.message : 'Could not load watchlist rules.');
+        setError(err instanceof Error ? err.message : 'Could not load your alerts.');
       } finally {
         if (active) {
           setLoading(false);
@@ -90,7 +103,7 @@ export function WatchlistPanel({
     event.preventDefault();
     const cleaned = pattern.trim();
     if (!cleaned) {
-      setError('Enter a keyword, cell reference, row number, or formula pattern.');
+      setError('Enter a word, phrase, cell, row, or formula to look for.');
       return;
     }
     setSubmitting(true);
@@ -115,7 +128,7 @@ export function WatchlistPanel({
       setLabel('');
       setCaseSensitive(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save watch rule.');
+      setError(err instanceof Error ? err.message : 'Could not save this alert.');
     } finally {
       setSubmitting(false);
     }
@@ -134,7 +147,7 @@ export function WatchlistPanel({
         return next;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update rule.');
+      setError(err instanceof Error ? err.message : 'Could not update this alert.');
     } finally {
       setBusyId(null);
     }
@@ -151,7 +164,7 @@ export function WatchlistPanel({
         return next;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete rule.');
+      setError(err instanceof Error ? err.message : 'Could not delete this alert.');
     } finally {
       setBusyId(null);
     }
@@ -159,11 +172,6 @@ export function WatchlistPanel({
 
   return (
     <div className="dw-watch-panel">
-      <p className="dw-helper-text">
-        Get instant Alerts and device notifications whenever matching text
-        {isSpreadsheet ? ', cells, rows, or formulas' : ''} change in this file.
-      </p>
-
       <form
         className="dw-watch-form"
         onSubmit={(e) => {
@@ -171,7 +179,7 @@ export function WatchlistPanel({
         }}
       >
         <div className="dw-field">
-          <label htmlFor="dw-rule-type">Watch type</label>
+          <label htmlFor="dw-rule-type">What to watch</label>
           <select
             id="dw-rule-type"
             className="dw-select"
@@ -179,7 +187,7 @@ export function WatchlistPanel({
             onChange={(e) => setRuleType(e.target.value as WatchRuleType)}
             disabled={submitting}
           >
-            <option value="keyword">Keyword / phrase</option>
+            <option value="keyword">Keyword or phrase</option>
             {isSpreadsheet && <option value="cell">Cell or range</option>}
             {isSpreadsheet && <option value="row">Row or row range</option>}
             {isSpreadsheet && <option value="formula">Formula change</option>}
@@ -187,7 +195,7 @@ export function WatchlistPanel({
         </div>
 
         <div className="dw-field">
-          <label htmlFor="dw-rule-pattern">Target / pattern</label>
+          <label htmlFor="dw-rule-pattern">Look for</label>
           <input
             id="dw-rule-pattern"
             type="text"
@@ -201,12 +209,12 @@ export function WatchlistPanel({
 
         {isSpreadsheet && (
           <div className="dw-field">
-            <label htmlFor="dw-rule-sheet">Sheet tab (optional)</label>
+            <label htmlFor="dw-rule-sheet">Tab name (optional)</label>
             <input
               id="dw-rule-sheet"
               type="text"
               className="dw-input"
-              placeholder="Any sheet"
+              placeholder="Any tab"
               value={sheetName}
               onChange={(e) => setSheetName(e.target.value)}
               disabled={submitting}
@@ -215,7 +223,7 @@ export function WatchlistPanel({
         )}
 
         <div className="dw-field">
-          <label htmlFor="dw-rule-label">Alert label (optional)</label>
+          <label htmlFor="dw-rule-label">Short name (optional)</label>
           <input
             id="dw-rule-label"
             type="text"
@@ -235,13 +243,13 @@ export function WatchlistPanel({
               onChange={(e) => setCaseSensitive(e.target.checked)}
               disabled={submitting}
             />
-            <span>Case-sensitive</span>
+            <span>Match letter case</span>
           </label>
         )}
 
         <button type="submit" className="dw-btn dw-btn-primary" disabled={submitting}>
           {submitting ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
-          <span>{submitting ? 'Saving...' : 'Add watch rule'}</span>
+          <span>{submitting ? 'Saving...' : 'Add alert'}</span>
         </button>
       </form>
 
@@ -255,11 +263,11 @@ export function WatchlistPanel({
       {loading ? (
         <div className="dw-empty-box">
           <Loader2 size={20} className="spin" aria-hidden="true" />
-          <p>Loading watch rules...</p>
+          <p>Loading alerts...</p>
         </div>
       ) : rules.length === 0 ? (
         <div className="dw-empty-box">
-          <p>No watch rules on this file yet. Add one above to get targeted alerts.</p>
+          <p>No alerts set for this file yet. Add one above to get notified when something specific changes.</p>
         </div>
       ) : (
         <div className="dw-timeline" style={{ marginTop: 0 }}>
@@ -272,15 +280,17 @@ export function WatchlistPanel({
               >
                 <div className="dw-watch-info">
                   <div className="dw-badges-row" style={{ marginTop: 0 }}>
-                    <span className="dw-badge dw-badge-info">{rule.rule_type}</span>
+                    <span className="dw-badge dw-badge-info">{formatRuleTypeLabel(rule.rule_type)}</span>
                     {rule.sheet_name && <span className="dw-badge">{rule.sheet_name}</span>}
                     {rule.label && <span className="dw-badge dw-badge-ok">{rule.label}</span>}
                     {!rule.enabled && <span className="dw-badge">Paused</span>}
                   </div>
                   <span className="dw-watch-pattern">{rule.pattern}</span>
                   <div className="dw-timeline-meta">
-                    <span>Matches: {rule.match_count}</span>
-                    {rule.last_matched_at && <span>Last hit: {formatIST(rule.last_matched_at)}</span>}
+                    <span>
+                      Triggered {rule.match_count} time{rule.match_count === 1 ? '' : 's'}
+                    </span>
+                    {rule.last_matched_at && <span>Last triggered {formatIST(rule.last_matched_at)}</span>}
                     {rule.case_sensitive && <span>Case-sensitive</span>}
                   </div>
                 </div>

@@ -87,11 +87,11 @@ export function mimeLabel(mimeType: string): string {
 export function accessModeLabel(mode: AccessMode): string {
   switch (mode) {
     case 'oauth_drive':
-      return 'Live Drive link';
+      return 'Google Drive';
     case 'public_link':
       return 'Public link';
     case 'uploaded':
-      return 'Uploaded file';
+      return 'Uploaded';
   }
 }
 
@@ -111,15 +111,15 @@ export function fileStatusLabel(status: FileStatus): string {
 export function versionOriginLabel(origin: VersionOrigin): string {
   switch (origin) {
     case 'initial_import':
-      return 'Initial baseline';
+      return 'First snapshot';
     case 'google_revision_import':
       return 'Google revision';
     case 'webhook':
-      return 'Live Drive alert';
+      return 'Auto-detected';
     case 'live_poll':
-      return 'Live check';
+      return 'Auto-check';
     case 'user_upload':
-      return 'User upload';
+      return 'Manual upload';
   }
 }
 

@@ -88,13 +88,13 @@ export function NotificationsCard() {
       setPrefs(res.prefs);
       setBanner({
         kind: 'success',
-        text: 'Device notifications enabled. Alerts follow the banner, sound, and lock-screen style chosen in your device settings.'
+        text: 'Notifications turned on for this device. Banners, sound, and lock-screen previews follow your device settings.'
       });
     } catch (err) {
       setPermission(getNotificationPermission());
       setBanner({
         kind: 'error',
-        text: err instanceof Error ? err.message : 'Could not enable notifications.'
+        text: err instanceof Error ? err.message : 'Could not turn on notifications.'
       });
     } finally {
       setBusy(false);
@@ -111,7 +111,7 @@ export function NotificationsCard() {
       const next = await disableDevicePush(userId);
       setHasBrowserSub(false);
       setPrefs(next);
-      setBanner({ kind: 'success', text: 'Device notifications turned off for this browser.' });
+      setBanner({ kind: 'success', text: 'Notifications turned off for this browser.' });
     } catch (err) {
       setBanner({
         kind: 'error',
@@ -160,7 +160,7 @@ export function NotificationsCard() {
       } else {
         setBanner({
           kind: 'error',
-          text: res.skippedReason || 'No active device accepted the test notification. Try re-enabling below.'
+          text: res.skippedReason || 'No active device accepted the test notification. Try turning notifications off and back on.'
         });
       }
     } catch (err) {
@@ -188,7 +188,7 @@ export function NotificationsCard() {
       ) : pushActiveHere ? (
         <div className="status-badge status-ok">
           <CheckCircle2 size={15} aria-hidden="true" />
-          <span>Active on this device</span>
+          <span>On for this device</span>
         </div>
       ) : permission === 'denied' ? (
         <div className="status-badge status-warn">
@@ -198,7 +198,7 @@ export function NotificationsCard() {
       ) : (
         <div className="status-badge status-warn">
           <Bell size={15} aria-hidden="true" />
-          <span>Not enabled on this device</span>
+          <span>Off for this device</span>
         </div>
       )}
 
@@ -217,9 +217,8 @@ export function NotificationsCard() {
       )}
 
       <p className="card-body-text">
-        DocWatch delivers alerts using standard OS push notifications—so banners, sound, vibration,
-        lock-screen previews, and Do Not Disturb strictly follow the style selected in your device
-        settings.
+        DocWatch uses standard system notifications—banners, sound, vibration, and Do Not Disturb
+        strictly follow your device settings.
       </p>
 
       {loading ? (
@@ -228,8 +227,8 @@ export function NotificationsCard() {
         <div className="dw-pref-list">
           <label className="dw-pref-row">
             <span>
-              <strong>All file changes</strong>
-              <small>Notify whenever any tracked file has a new version.</small>
+              <strong>Any file update</strong>
+              <small>Notify whenever a tracked file changes.</small>
             </span>
             <input
               type="checkbox"
@@ -241,8 +240,8 @@ export function NotificationsCard() {
           </label>
           <label className="dw-pref-row">
             <span>
-              <strong>Watchlist hits</strong>
-              <small>Instant priority alerts for keyword, cell, row, and formula rules.</small>
+              <strong>Keyword &amp; cell alerts</strong>
+              <small>Priority alerts when one of your custom alerts triggers.</small>
             </span>
             <input
               type="checkbox"
@@ -254,8 +253,8 @@ export function NotificationsCard() {
           </label>
           <label className="dw-pref-row">
             <span>
-              <strong>Include diff preview</strong>
-              <small>Show changed snippet text inside the device notification (turn off for privacy).</small>
+              <strong>Show edit snippet</strong>
+              <small>Include a preview of the changed text in the notification (turn off for privacy).</small>
             </span>
             <input
               type="checkbox"
@@ -279,7 +278,7 @@ export function NotificationsCard() {
             disabled={busy || testing}
           >
             {busy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Bell size={16} aria-hidden="true" />}
-            <span>{busy ? 'Enabling...' : 'Enable device notifications'}</span>
+            <span>{busy ? 'Turning on...' : 'Turn on notifications'}</span>
           </button>
         )}
 

@@ -42,6 +42,8 @@ import '../styles/phase3.css';
 import type { StorageUsage, TrackedFile, UserTab } from '../types/files';
 import type { WatchAlert } from '../types/watch';
 
+const AUTO_CHECK_INTERVAL_MS = 20_000;
+
 interface ModalRequest {
   key: number;
   mode: ModalMode;
@@ -94,6 +96,13 @@ export function DashboardPage() {
 
   const googleConnected =
     googleConnection?.status === 'connected' && googleConnection.has_drive_readonly;
+  const hasLiveLinks = useMemo(
+    () => files.some((item) => item.access_mode !== 'uploaded' && item.status !== 'paused'),
+    [files]
+  );
+  const autoSyncInFlightRef = useRef(false);
+  const hasLiveLinksRef = useRef(false);
+  const lastAutoCheckRef = useRef(0);
   const unreadAlertsCount = useMemo(
     () => alerts.filter((alert) => !alert.is_read).length,
     [alerts]
@@ -238,6 +247,66 @@ export function DashboardPage() {
     };
   }, []);
 
+  useEffect(() => {
+    hasLiveLinksRef.current = hasLiveLinks;
+  }, [hasLiveLinks]);
+
+  useEffect(() => {
+    if (!userId) {
+      return;
+    }
+
+    const runBackgroundCheck = async () => {
+      if (document.visibilityState !== 'visible') {
+        return;
+      }
+      if (!hasLiveLinksRef.current || autoSyncInFlightRef.current) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastAutoCheckRef.current < AUTO_CHECK_INTERVAL_MS - 1000) {
+        return;
+      }
+      autoSyncInFlightRef.current = true;
+      lastAutoCheckRef.current = now;
+      try {
+        const results = await syncFileNow();
+        if (!isMountedRef.current) {
+          return;
+        }
+        const changed = results.some(
+          (r) => r.status === 'updated' || r.status === 'error' || r.status === 'access_lost'
+        );
+        if (changed) {
+          await reloadAllData(userId);
+          if (isMountedRef.current) {
+            setWorkspaceRefreshSignal((prev) => prev + 1);
+          }
+        }
+      } catch {
+        // Silent retry on next 20s tick; manual check surfaces errors directly.
+      } finally {
+        autoSyncInFlightRef.current = false;
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void runBackgroundCheck();
+    }, AUTO_CHECK_INTERVAL_MS);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void runBackgroundCheck();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [reloadAllData, userId]);
+
   // Open deep-linked file from push notifications (/?file=<uuid>)
   const fileParam = searchParams.get('file');
   useEffect(() => {
@@ -285,6 +354,12 @@ export function DashboardPage() {
     if (!userId) {
       return;
     }
+    if (autoSyncInFlightRef.current) {
+      setToastNotice('Already checking for updates — results will appear in a moment.');
+      return;
+    }
+    autoSyncInFlightRef.current = true;
+    lastAutoCheckRef.current = Date.now();
     setSyncingAll(true);
     setLoadError(null);
     try {
@@ -306,6 +381,7 @@ export function DashboardPage() {
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Could not check for updates.');
     } finally {
+      autoSyncInFlightRef.current = false;
       setSyncingAll(false);
     }
   }
@@ -436,6 +512,13 @@ export function DashboardPage() {
                   <span>{syncingAll ? 'Checking...' : 'Check updates'}</span>
                 </button>
               </div>
+
+              {hasLiveLinks && (
+                <p className="dw-auto-check-hint" role="status">
+                  <span className="dw-live-dot" aria-hidden="true" />
+                  <span>Auto-checks every 20s while open</span>
+                </p>
+              )}
 
               <StorageMeter usage={storageUsage} loading={storageLoading} error={storageError} />
             </div>
