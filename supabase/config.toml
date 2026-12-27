@@ -20,3 +20,15 @@ verify_jwt = false
 
 [functions.files-remove]
 verify_jwt = false
+
+[functions.files-sync-now]
+verify_jwt = false
+
+[functions.files-get-diff]
+verify_jwt = false
+
+[functions.push-test]
+verify_jwt = false
+
+[functions.sync-worker]
+verify_jwt = false

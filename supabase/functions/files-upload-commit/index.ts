@@ -1,9 +1,12 @@
+import { diffSnapshots, downloadSnapshot, uploadDiffArtifact } from '../_shared/diffEngine.ts';
 import {
   buildCorsHeaders,
   createAdminClient,
   jsonResponse,
   requireAuthenticatedUser
 } from '../_shared/http.ts';
+import { attachAiBatch } from '../_shared/syncCore.ts';
+import { evaluateWatchRulesAndNotify } from '../_shared/watchlist.ts';
 
 const MAX_UPLOAD_BYTES = 52428800; // 50 MB Supabase free-tier max per object
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -96,8 +99,7 @@ async function activateUserTab(
     .limit(1)
     .maybeSingle();
 
-  const nextPos =
-    typeof maxRow?.position === 'number' ? maxRow.position + 1 : 0;
+  const nextPos = typeof maxRow?.position === 'number' ? maxRow.position + 1 : 0;
 
   await adminClient.from('user_tabs').insert({
     user_id: userId,
@@ -267,7 +269,7 @@ Deno.serve(async (req: Request) => {
         diff_json: {
           note: isScannedPdf
             ? 'Uploaded scanned/image-only PDF (no selectable text; OCR is disabled).'
-            : 'Initial uploaded version saved. Previous original files are replaced on new uploads; older versions remain as compressed content for comparison.',
+            : 'Initial uploaded version saved. Future uploads compute exact text, cell, and formula diffs automatically.',
           isScannedPdf,
           pageCount
         },
@@ -322,7 +324,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: prevVersion } = await adminClient
       .from('file_versions')
-      .select('id, version_number')
+      .select('id, version_number, snapshot_storage_path')
       .eq('file_id', fileId)
       .eq('user_id', user.id)
       .order('version_number', { ascending: false })
@@ -330,6 +332,29 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
 
     const nextVersionNumber = (existingFile.latest_version_number ?? 0) + 1;
+
+    let diffResult = null;
+    let diffStoragePath: string | null = null;
+    if (prevVersion?.snapshot_storage_path) {
+      try {
+        const [oldSnap, newSnap] = await Promise.all([
+          downloadSnapshot(adminClient, prevVersion.snapshot_storage_path),
+          downloadSnapshot(adminClient, snapshotStoragePath)
+        ]);
+        diffResult = diffSnapshots(oldSnap, newSnap);
+        if (diffResult.hasOverflow) {
+          diffStoragePath = await uploadDiffArtifact(
+            adminClient,
+            user.id,
+            fileId,
+            nextVersionNumber,
+            diffResult.fullPayload
+          );
+        }
+      } catch {
+        diffResult = null;
+      }
+    }
 
     const { data: newVersion, error: newVersionErr } = await adminClient
       .from('file_versions')
@@ -359,20 +384,18 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(req, { error: newVersionErr?.message ?? 'Could not save new version.' }, 500);
     }
 
-    // Recompute exact total compressed snapshot size for this file
     const { data: sumRows } = await adminClient
       .from('file_versions')
       .select('snapshot_compressed_bytes')
       .eq('file_id', fileId)
       .eq('user_id', user.id);
 
-    let totalCompressed = actualSnapshotSize;
-    if (Array.isArray(sumRows)) {
-      totalCompressed = sumRows.reduce(
-        (acc, row) => acc + (typeof row.snapshot_compressed_bytes === 'number' ? row.snapshot_compressed_bytes : 0),
-        0
-      );
-    }
+    const totalCompressed = Array.isArray(sumRows)
+      ? sumRows.reduce(
+          (acc, row) => acc + (typeof row.snapshot_compressed_bytes === 'number' ? row.snapshot_compressed_bytes : 0),
+          0
+        )
+      : actualSnapshotSize;
 
     const oldRawPath =
       typeof existingFile.latest_raw_storage_path === 'string'
@@ -403,38 +426,62 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(req, { error: updateErr?.message ?? 'Could not update tracked file.' }, 500);
     }
 
-    await adminClient.from('file_changes').insert({
-      file_id: fileId,
-      user_id: user.id,
-      from_version_id: prevVersion?.id ?? null,
-      to_version_id: newVersion.id,
-      change_type: 'edited',
-      diff_json: {
-        note: 'New version saved. Detailed cell/formula & text diffs run automatically once Phase 3 diff engine is deployed.',
-        previousVersion: prevVersion?.version_number ?? null,
-        newVersion: nextVersionNumber,
-        isScannedPdf,
-        pageCount
-      },
-      diff_stats: {
-        rawBytes: actualRawSize,
-        compressedBytes: actualSnapshotSize
-      },
-      author_name: user.user_metadata?.full_name ?? user.email ?? null,
-      author_email: user.email ?? null,
-      ai_status: 'pending',
-      changed_at: nowIso,
-      detected_at: nowIso
-    });
+    const batchId = await attachAiBatch(adminClient, user.id, fileId);
 
-    // Only delete the previous original file AFTER the new snapshot and version rows are safely committed
+    const { data: insertedChange } = await adminClient
+      .from('file_changes')
+      .insert({
+        file_id: fileId,
+        user_id: user.id,
+        from_version_id: prevVersion?.id ?? null,
+        to_version_id: newVersion.id,
+        change_type: diffResult?.changeType ?? 'edited',
+        diff_json: diffResult
+          ? (diffResult.inlinePayload as unknown as Record<string, unknown>)
+          : {
+              note: 'New version saved (previous snapshot was unavailable for diffing).',
+              previousVersion: prevVersion?.version_number ?? null,
+              newVersion: nextVersionNumber,
+              isScannedPdf,
+              pageCount
+            },
+        diff_storage_path: diffStoragePath,
+        diff_stats: diffResult
+          ? { ...diffResult.stats, rawBytes: actualRawSize, compressedBytes: actualSnapshotSize }
+          : { rawBytes: actualRawSize, compressedBytes: actualSnapshotSize },
+        author_name: user.user_metadata?.full_name ?? user.email ?? null,
+        author_email: user.email ?? null,
+        ai_batch_id: batchId,
+        ai_status: batchId ? 'batched' : 'pending',
+        changed_at: nowIso,
+        detected_at: nowIso
+      })
+      .select('id')
+      .single();
+
+    if (insertedChange?.id && diffResult) {
+      await evaluateWatchRulesAndNotify({
+        adminClient,
+        userId: user.id,
+        fileId,
+        fileTitle: existingFile.title,
+        changeId: insertedChange.id as string,
+        diff: diffResult,
+        changedAtIso: nowIso
+      });
+    }
+
     if (oldRawPath && oldRawPath !== rawStoragePath && oldRawPath.startsWith(rawPrefix)) {
       await adminClient.storage.from('tracked-files').remove([oldRawPath]);
     }
 
     await activateUserTab(adminClient, user.id, fileId);
 
-    return jsonResponse(req, { status: 'updated', file: updatedFile });
+    return jsonResponse(req, {
+      status: 'updated',
+      file: updatedFile,
+      summaryHint: diffResult?.summaryHint ?? null
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unexpected server error.';
     return jsonResponse(req, { error: message }, 500);
