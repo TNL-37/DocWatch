@@ -197,7 +197,8 @@ export async function getValidGoogleAccessToken(
   const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString()
+    body: body.toString(),
+    signal: AbortSignal.timeout(15_000)
   });
 
   const tokenJson = (await tokenRes.json()) as {
@@ -266,7 +267,7 @@ export async function fetchDriveMetadata(
 
   const res = await fetch(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?${params.toString()}`,
-    { headers }
+    { headers, signal: AbortSignal.timeout(15_000) }
   );
 
   if (!res.ok) {
@@ -302,7 +303,7 @@ export async function checkRevisionsAccess(
 
   const res = await fetch(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/revisions?${params.toString()}`,
-    { headers: { Authorization: `Bearer ${accessToken}` } }
+    { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15_000) }
   );
 
   if (!res.ok) {
@@ -423,10 +424,12 @@ export async function fetchGoogleDocSnapshot(
   title: string,
   accessToken: string | null
 ): Promise<FileSnapshot> {
+  let apiErrorDetail = '';
+
   if (accessToken) {
     const res = await fetch(
       `https://docs.googleapis.com/v1/documents/${encodeURIComponent(fileId)}`,
-      { headers: { Authorization: `Bearer ${accessToken}` } }
+      { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(20_000) }
     );
     if (res.ok) {
       const json = (await res.json()) as {
@@ -436,18 +439,38 @@ export async function fetchGoogleDocSnapshot(
       const blocks = extractGoogleDocBlocks(json.body?.content);
       return buildTextSnapshot(json.title || title, blocks);
     }
+    try {
+      const errJson = (await res.json()) as { error?: { message?: string } };
+      apiErrorDetail = errJson.error?.message
+        ? `Docs API HTTP ${res.status}: ${errJson.error.message}`
+        : `Docs API HTTP ${res.status}.`;
+    } catch {
+      apiErrorDetail = `Docs API HTTP ${res.status}.`;
+    }
+
+    const driveExportRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/export?mimeType=text%2Fplain`,
+      { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(20_000) }
+    );
+    if (driveExportRes.ok) {
+      const text = await driveExportRes.text();
+      return plainTextToSnapshot(title, text);
+    }
   }
 
   // Public Google Docs fallback (Docs API v1 rejects API-key-only requests with 401)
   const exportRes = await fetch(
-    `https://docs.google.com/document/d/${encodeURIComponent(fileId)}/export?format=txt`
+    `https://docs.google.com/document/d/${encodeURIComponent(fileId)}/export?format=txt`,
+    { signal: AbortSignal.timeout(15_000) }
   );
   if (!exportRes.ok) {
-    throw new Error('Could not read this Google Doc. Connect Google Drive or make the link viewable.');
+    const extra = apiErrorDetail ? ` (${apiErrorDetail})` : '';
+    throw new Error(`Could not read this Google Doc. Connect Google Drive or make the link viewable.${extra}`);
   }
   const text = await exportRes.text();
   if (text.trimStart().startsWith('<!DOCTYPE html') || text.trimStart().startsWith('<html')) {
-    throw new Error('This Google Doc is not publicly readable. Connect Google Drive with access to it.');
+    const extra = apiErrorDetail ? ` (${apiErrorDetail})` : '';
+    throw new Error(`This Google Doc is not publicly readable. Connect Google Drive with access to it.${extra}`);
   }
   return plainTextToSnapshot(title, text);
 }
@@ -498,6 +521,8 @@ export async function fetchGoogleSheetSnapshot(
   const MAX_COLS = 50;
   const MAX_CELLS = 60000;
 
+  let apiErrorDetail = '';
+
   if (auth.accessToken || auth.apiKey) {
     const headers = new Headers();
     const metaParams = new URLSearchParams({
@@ -511,7 +536,7 @@ export async function fetchGoogleSheetSnapshot(
 
     const metaRes = await fetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(fileId)}?${metaParams.toString()}`,
-      { headers }
+      { headers, signal: AbortSignal.timeout(15_000) }
     );
 
     if (metaRes.ok) {
@@ -570,7 +595,7 @@ export async function fetchGoogleSheetSnapshot(
         }
         const batchRes = await fetch(
           `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(fileId)}/values:batchGet?${params.toString()}`,
-          { headers }
+          { headers, signal: AbortSignal.timeout(25_000) }
         );
         if (!batchRes.ok) {
           throw new Error(`Sheets values:batchGet failed (HTTP ${batchRes.status}).`);
@@ -647,19 +672,47 @@ export async function fetchGoogleSheetSnapshot(
           'Large spreadsheet capped at 3,000 rows / 50 columns per tab (60,000 non-empty cells total).';
       }
       return snapshot;
+    } else {
+      try {
+        const errJson = (await metaRes.json()) as { error?: { message?: string } };
+        apiErrorDetail = errJson.error?.message
+          ? `Sheets API HTTP ${metaRes.status}: ${errJson.error.message}`
+          : `Sheets API HTTP ${metaRes.status}.`;
+      } catch {
+        apiErrorDetail = `Sheets API HTTP ${metaRes.status}.`;
+      }
+    }
+  }
+
+  if (auth.accessToken) {
+    const driveCsvRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/export?mimeType=text%2Fcsv`,
+      { headers: { Authorization: `Bearer ${auth.accessToken}` }, signal: AbortSignal.timeout(20_000) }
+    );
+    if (driveCsvRes.ok) {
+      const csvText = await driveCsvRes.text();
+      const snap = csvToSpreadsheetSnapshot(fallbackTitle, csvText, 'Sheet1');
+      snap.truncated = true;
+      snap.truncationNote = apiErrorDetail
+        ? `Read via Drive CSV export (first tab, values only). ${apiErrorDetail}`
+        : 'Read via Drive CSV export (first tab, values only). Enable Google Sheets API for all tabs and formulas.';
+      return snap;
     }
   }
 
   // Fallback for public Sheets when GOOGLE_API_KEY is not configured yet
   const csvRes = await fetch(
-    `https://docs.google.com/spreadsheets/d/${encodeURIComponent(fileId)}/export?format=csv`
+    `https://docs.google.com/spreadsheets/d/${encodeURIComponent(fileId)}/export?format=csv`,
+    { signal: AbortSignal.timeout(15_000) }
   );
   if (!csvRes.ok) {
-    throw new Error('Could not read this Google Sheet. Connect Google Drive or make the link viewable.');
+    const extra = apiErrorDetail ? ` (${apiErrorDetail})` : '';
+    throw new Error(`Could not read this Google Sheet. Connect Google Drive or make the link viewable.${extra}`);
   }
   const csvText = await csvRes.text();
   if (csvText.trimStart().startsWith('<!DOCTYPE html') || csvText.trimStart().startsWith('<html')) {
-    throw new Error('This Google Sheet is not publicly readable. Connect Google Drive with access to it.');
+    const extra = apiErrorDetail ? ` (${apiErrorDetail})` : '';
+    throw new Error(`This Google Sheet is not publicly readable. Connect Google Drive with access to it.${extra}`);
   }
   const snap = csvToSpreadsheetSnapshot(fallbackTitle, csvText, 'Sheet1');
   snap.truncated = true;
@@ -691,7 +744,7 @@ export async function fetchDriveBinaryTextFallback(
     }
     const res = await fetch(
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?${params.toString()}`,
-      { headers }
+      { headers, signal: AbortSignal.timeout(20_000) }
     );
     if (res.ok) {
       const text = await res.text();

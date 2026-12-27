@@ -53,11 +53,9 @@ export interface SpreadsheetSnapshot {
 export type FileSnapshot = TextSnapshot | SpreadsheetSnapshot;
 
 export async function gzipBytes(input: Uint8Array): Promise<Uint8Array> {
-  const cs = new CompressionStream('gzip');
-  const writer = cs.writable.getWriter();
-  await writer.write(new Uint8Array(input));
-  await writer.close();
-  const buffer = await new Response(cs.readable).arrayBuffer();
+  const copy = new Uint8Array(input);
+  const stream = new Blob([copy]).stream().pipeThrough(new CompressionStream('gzip'));
+  const buffer = await new Response(stream).arrayBuffer();
   return new Uint8Array(buffer);
 }
 
