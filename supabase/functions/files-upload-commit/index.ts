@@ -5,6 +5,7 @@ import {
   jsonResponse,
   requireAuthenticatedUser
 } from '../_shared/http.ts';
+import { checkStorageQuota } from '../_shared/storageQuota.ts';
 import { attachAiBatch } from '../_shared/syncCore.ts';
 import { evaluateWatchRulesAndNotify } from '../_shared/watchlist.ts';
 
@@ -196,6 +197,23 @@ export async function handler(req: Request): Promise<Response> {
     const nowIso = new Date().toISOString();
 
     if (isNew) {
+      const quota = await checkStorageQuota(adminClient, user.id, {
+        alreadyUploadedBytes: actualRawSize + actualSnapshotSize
+      });
+      if (!quota.allowed) {
+        await adminClient.storage.from('tracked-files').remove([rawStoragePath, snapshotStoragePath]);
+        return jsonResponse(
+          req,
+          {
+            error: 'Storage limit reached (1 GB). Delete old files to free up space before uploading.',
+            code: 'storage_limit_exceeded',
+            usedBytes: quota.usedBytes,
+            limitBytes: quota.limitBytes
+          },
+          413
+        );
+      }
+
       const { data: createdFile, error: fileErr } = await adminClient
         .from('tracked_files')
         .insert({
@@ -320,6 +338,32 @@ export async function handler(req: Request): Promise<Response> {
         message: 'No content changes detected compared to the previous version.',
         file: existingFile
       });
+    }
+
+    const existingRawPath =
+      typeof existingFile.latest_raw_storage_path === 'string'
+        ? existingFile.latest_raw_storage_path
+        : null;
+    const releasingBytes =
+      existingRawPath && existingRawPath !== rawStoragePath && existingRawPath.startsWith(rawPrefix)
+        ? (await getStoredObjectSize(adminClient, existingRawPath)) ?? 0
+        : 0;
+    const quota = await checkStorageQuota(adminClient, user.id, {
+      alreadyUploadedBytes: actualRawSize + actualSnapshotSize,
+      releasingBytes
+    });
+    if (!quota.allowed) {
+      await adminClient.storage.from('tracked-files').remove([rawStoragePath, snapshotStoragePath]);
+      return jsonResponse(
+        req,
+        {
+          error: 'Storage limit reached (1 GB). Delete old files to free up space before uploading.',
+          code: 'storage_limit_exceeded',
+          usedBytes: quota.usedBytes,
+          limitBytes: quota.limitBytes
+        },
+        413
+      );
     }
 
     const { data: prevVersion } = await adminClient

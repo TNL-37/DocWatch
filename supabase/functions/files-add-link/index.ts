@@ -1,3 +1,4 @@
+import { checkStorageQuota } from '../_shared/storageQuota.ts';
 import {
   checkRevisionsAccess,
   fetchDriveBinaryTextFallback,
@@ -205,6 +206,22 @@ export async function handler(req: Request): Promise<Response> {
     }
 
     const packed = await encodeAndHashSnapshot(snapshot);
+    const quota = await checkStorageQuota(adminClient, user.id, {
+      incomingBytes: packed.compressedBytes
+    });
+    if (!quota.allowed) {
+      return jsonResponse(
+        req,
+        {
+          error: 'Storage limit reached (1 GB). Delete old files to free up space before adding more files.',
+          code: 'storage_limit_exceeded',
+          usedBytes: quota.usedBytes,
+          limitBytes: quota.limitBytes
+        },
+        413
+      );
+    }
+
     const fileUuid = crypto.randomUUID();
     const nowIso = new Date().toISOString();
     const snapshotPath = `${user.id}/${fileUuid}/snapshots/${Date.now()}_v1.json.gz`;

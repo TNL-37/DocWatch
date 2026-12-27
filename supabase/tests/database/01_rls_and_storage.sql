@@ -1,5 +1,5 @@
 begin;
-select plan(74);
+select plan(77);
 
 -- Seed two auth users (User A and User B) inside rolled-back test transaction
 insert into auth.users (id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -167,6 +167,22 @@ select throws_ok($$select 1 from public.watch_alerts$$, '42501', null, 'anon can
 select throws_ok($$select 1 from public.notification_preferences$$, '42501', null, 'anon cannot read notification_preferences');
 select throws_ok($$select 1 from public.push_subscriptions$$, '42501', null, 'anon cannot read push_subscriptions');
 select is_empty($$select 1 from storage.objects where bucket_id = 'tracked-files'$$, 'anon cannot list tracked-files storage objects');
+
+-- 7. Server-only storage quota RPC isolation (3 tests)
+select throws_ok($$select public.get_user_storage_bytes('22222222-2222-2222-2222-222222222222'::uuid)$$, '42501', null, 'anon cannot execute get_user_storage_bytes');
+
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select throws_ok($$select public.get_user_storage_bytes('22222222-2222-2222-2222-222222222222'::uuid)$$, '42501', null, 'authenticated cannot execute get_user_storage_bytes');
+
+reset role;
+set local role service_role;
+select results_eq(
+  $$select (public.get_user_storage_bytes('22222222-2222-2222-2222-222222222222'::uuid) ->> 'storage_limit_bytes')::bigint$$,
+  $$values (1073741824::bigint)$$,
+  'service_role can execute get_user_storage_bytes'
+);
 
 select * from finish();
 rollback;

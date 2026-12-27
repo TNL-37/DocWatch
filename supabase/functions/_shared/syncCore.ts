@@ -11,6 +11,7 @@ import {
   type DriveFileMetadata
 } from './googleDrive.ts';
 import { encodeAndHashSnapshot, type FileSnapshot } from './snapshot.ts';
+import { checkStorageQuota } from './storageQuota.ts';
 import { evaluateWatchRulesAndNotify } from './watchlist.ts';
 
 function sameTimestamp(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -285,6 +286,28 @@ export async function syncTrackedFileById(
     .order('version_number', { ascending: false })
     .limit(1)
     .maybeSingle();
+
+  const quota = await checkStorageQuota(adminClient, userId, {
+    incomingBytes: packed.compressedBytes
+  });
+  if (!quota.allowed) {
+    const quotaMessage = 'Storage limit reached (1 GB). Delete old files to resume syncing.';
+    await adminClient
+      .from('tracked_files')
+      .update({
+        status: 'error',
+        last_checked_at: nowIso,
+        error_message: quotaMessage
+      })
+      .eq('id', fileId);
+
+    return {
+      fileId,
+      title: fileRow.title,
+      status: 'error',
+      message: quotaMessage
+    };
+  }
 
   const nextVersionNumber = (fileRow.latest_version_number ?? 0) + 1;
   const snapshotPath = `${userId}/${fileId}/snapshots/${Date.now()}_v${nextVersionNumber}.json.gz`;
