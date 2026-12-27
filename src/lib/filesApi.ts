@@ -30,15 +30,25 @@ async function extractEdgeError(error: unknown, data: unknown): Promise<string> 
     const ctx = (error as { context: unknown }).context;
     if (ctx instanceof Response) {
       try {
-        const parsed: unknown = await ctx.clone().json();
-        if (typeof parsed === 'object' && parsed !== null && 'error' in parsed) {
-          const msg = (parsed as { error: unknown }).error;
-          if (typeof msg === 'string' && msg.trim()) {
-            return msg;
+        const rawText = await ctx.clone().text();
+        if (rawText.trim()) {
+          try {
+            const parsed: unknown = JSON.parse(rawText);
+            if (typeof parsed === 'object' && parsed !== null) {
+              const obj = parsed as { error?: unknown; message?: unknown; msg?: unknown };
+              const msg = obj.error ?? obj.message ?? obj.msg;
+              if (typeof msg === 'string' && msg.trim()) {
+                return msg;
+              }
+            }
+          } catch {
+            // Non-JSON error body
           }
+          return `HTTP ${ctx.status}: ${rawText.slice(0, 240)}`;
         }
+        return `HTTP ${ctx.status}: ${ctx.statusText || 'Edge Function error'}`;
       } catch {
-        // Ignore body parse failure
+        // Ignore body read failure
       }
     }
   }
