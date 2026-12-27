@@ -1,0 +1,36 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+*.p12
+*.keystore
+*.jks
+*service-account*.json
+*client_secret*.json
+*credentials*.json
+
+# Supabase local temp files
+supabase/.temp/
+supabase/.branches/
+
+# Android / Capacitor build output (Phase 6)
+android/.gradle/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
+
+# Logs and OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+Desktop.ini
