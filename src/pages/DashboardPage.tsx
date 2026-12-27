@@ -1000,6 +1000,10 @@ export function DashboardPage() {
                 <p className="bento-ai-body">
                   {aiEntry.ai_error || 'Could not generate an AI summary for the latest batch.'}
                 </p>
+              ) : aiEntry && aiEntry.ai_status === 'skipped' ? (
+                <p className="bento-ai-body">
+                  {aiEntry.ai_error || 'AI summary skipped for the latest update.'}
+                </p>
               ) : (
                 <p className="bento-ai-body">
                   No AI summary yet for <strong>{activeFile.title}</strong>. Summaries generate automatically in 2-minute batches whenever edits are detected.

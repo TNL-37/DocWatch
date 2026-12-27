@@ -124,6 +124,8 @@ Set user-managed secrets in **Supabase Dashboard -> Edge Functions -> Secrets** 
 | `VAPID_PRIVATE_KEY` | Optional (for Push) | Web Push VAPID private key (`_shared/webPush.ts`). Keep strictly server-side. |
 | `VAPID_SUBJECT` | Optional | Contact URI for Web Push JWT (`mailto:<YOUR_EMAIL>` or `https://<YOUR_DOMAIN>`). Defaults to the repo URL when unset (`_shared/webPush.ts`). |
 | `WORKER_SHARED_SECRET` | Required | Shared secret matched via `x-worker-secret` header on `sync-worker` (`sync-worker/index.ts`). |
+| `MAX_TRACKED_FILES_PER_USER` | Optional | Per-user tracked-file cap enforced on new links/uploads (default `25`, `_shared/abuseControls.ts`). |
+| `MAX_AI_SUMMARIES_PER_USER_DAY` | Optional | Daily UTC Gemini summary batch cap per user (default `50`, `_shared/abuseControls.ts`). |
 | `DOCWATCH_DISABLE_SERVE` | Test-only | Set to `1` only inside Deno unit/auth tests to import `handler` without starting `Deno.serve`. **Do not set in production.** |
 
 ### Generating keys
@@ -150,7 +152,8 @@ Set user-managed secrets in **Supabase Dashboard -> Edge Functions -> Secrets** 
    - `supabase/migrations/0001_initial_schema.sql`
    - `supabase/migrations/0002_oauth_rpcs.sql`
    - `supabase/migrations/0003_watchlists_and_sync.sql`
-   *(Apply any newer `0004_*.sql`, `0005_*.sql`, ... files in numeric order.)*
+   - `supabase/migrations/0004_storage_quota_rpc.sql`
+   - `supabase/migrations/0005_abuse_controls_and_backoff.sql`
 3. **Enable `pg_cron` and `pg_net` extensions** in **Supabase Dashboard -> Database -> Extensions** (or via SQL below).
 4. **Schedule the 1-minute `sync-worker` cron job** in the Supabase SQL Editor. Replace `<YOUR_PROJECT_REF>` and `<YOUR_WORKER_SHARED_SECRET>` (must match your `WORKER_SHARED_SECRET` secret):
    ```sql

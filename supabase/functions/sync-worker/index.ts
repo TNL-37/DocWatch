@@ -1,4 +1,10 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import {
+  computeJobRetryDelayMs,
+  consumeAiSummaryQuota,
+  isMissingColumnError,
+  isTrivialChangeForAi
+} from '../_shared/abuseControls.ts';
 import { timingSafeEqual } from '../_shared/crypto.ts';
 import { generateBatchChangeSummary, type BatchChangeInput } from '../_shared/geminiSummary.ts';
 import { createAdminClient } from '../_shared/http.ts';
@@ -12,6 +18,12 @@ interface ExplainBatchOutcome {
   message?: string;
 }
 
+interface PollCandidateRow {
+  id: string;
+  next_check_after?: string | null;
+  last_checked_at?: string | null;
+}
+
 async function processExplainBatch(
   adminClient: SupabaseClient,
   batchId: string,
@@ -20,10 +32,9 @@ async function processExplainBatch(
   maxAttempts: number
 ): Promise<ExplainBatchOutcome> {
   const nowIso = new Date().toISOString();
-
   const { data: batch, error: batchErr } = await adminClient
     .from('ai_summary_batches')
-    .select('id, file_id, status')
+    .select('id, user_id, file_id, status')
     .eq('id', batchId)
     .maybeSingle();
 
@@ -83,11 +94,86 @@ async function processExplainBatch(
     return { batchId, status: 'skipped', changesUpdated: 0, message: 'No changes linked to batch.' };
   }
 
+  const meaningfulChanges: BatchChangeInput[] = [];
+  const trivialIds: string[] = [];
+  let lastTrivialReason = 'No meaningful content changes to summarize.';
+
+  for (const c of changes) {
+    const verdict = isTrivialChangeForAi(c);
+    if (verdict.trivial) {
+      trivialIds.push(c.id);
+      if (verdict.reason) {
+        lastTrivialReason = verdict.reason;
+      }
+    } else {
+      meaningfulChanges.push(c);
+    }
+  }
+
+  if (trivialIds.length > 0) {
+    await adminClient
+      .from('file_changes')
+      .update({ ai_status: 'skipped', ai_error: lastTrivialReason })
+      .in('id', trivialIds);
+  }
+
+  if (meaningfulChanges.length === 0) {
+    await adminClient
+      .from('ai_summary_batches')
+      .update({ status: 'skipped', error_message: lastTrivialReason, updated_at: nowIso })
+      .eq('id', batchId);
+    if (jobId) {
+      await adminClient
+        .from('sync_jobs')
+        .update({ status: 'done', last_error: null, updated_at: nowIso })
+        .eq('id', jobId);
+    }
+    return {
+      batchId,
+      status: 'skipped',
+      changesUpdated: trivialIds.length,
+      message: lastTrivialReason
+    };
+  }
+
+  const meaningfulIds = meaningfulChanges.map((c) => c.id);
+
+  if (typeof batch.user_id === 'string' && batch.user_id) {
+    const quota = await consumeAiSummaryQuota(adminClient, batch.user_id);
+    if (!quota.allowed) {
+      const capMessage = `Daily AI summary limit reached (${quota.limit}/day). Resets at 00:00 UTC.`;
+      const skipIso = new Date().toISOString();
+      await adminClient
+        .from('ai_summary_batches')
+        .update({ status: 'skipped', error_message: capMessage, updated_at: skipIso })
+        .eq('id', batchId);
+
+      await adminClient
+        .from('file_changes')
+        .update({ ai_status: 'skipped', ai_error: capMessage })
+        .in('id', meaningfulIds);
+
+      if (jobId) {
+        await adminClient
+          .from('sync_jobs')
+          .update({ status: 'done', last_error: capMessage, updated_at: skipIso })
+          .eq('id', jobId);
+      }
+
+      return {
+        batchId,
+        status: 'skipped',
+        changesUpdated: meaningfulIds.length,
+        message: capMessage
+      };
+    }
+  }
+
   try {
     const result = await generateBatchChangeSummary({
       fileName: (fileRow?.title as string | undefined) ?? 'Tracked file',
       fileType: (fileRow?.source_type as string | undefined) ?? 'document',
-      changes
+      changes: meaningfulChanges
     });
 
     const doneIso = new Date().toISOString();
@@ -110,7 +196,7 @@ async function processExplainBatch(
         ai_model: result.model,
         ai_error: null
       })
-      .eq('ai_batch_id', batchId);
+      .in('id', meaningfulIds);
 
     if (jobId) {
       await adminClient
@@ -122,7 +208,7 @@ async function processExplainBatch(
     return {
       batchId,
       status: 'completed',
-      changesUpdated: changes.length,
+      changesUpdated: meaningfulChanges.length,
       model: result.model
     };
   } catch (err) {
@@ -131,7 +217,7 @@ async function processExplainBatch(
     const canRetry = jobId !== null && attempts < maxAttempts;
 
     if (canRetry) {
-      const retryAfterIso = new Date(Date.now() + 60 * 1000).toISOString();
+      const retryAfterIso = new Date(Date.now() + computeJobRetryDelayMs(attempts)).toISOString();
       await adminClient
         .from('ai_summary_batches')
         .update({ status: 'collecting', error_message: message, updated_at: failIso })
@@ -158,7 +244,7 @@ async function processExplainBatch(
     await adminClient
       .from('file_changes')
       .update({ ai_status: 'failed', ai_error: message })
-      .eq('ai_batch_id', batchId);
+      .in('id', meaningfulIds);
 
     if (jobId) {
       await adminClient
@@ -232,6 +318,7 @@ export async function handler(req: Request): Promise<Response> {
           .eq('id', jobId);
         continue;
       }
+
       processedJobFileIds.add(fileId);
       try {
         const res = await syncTrackedFileById(adminClient, fileId, null, 'live_poll');
@@ -256,18 +343,47 @@ export async function handler(req: Request): Promise<Response> {
       }
     }
 
-    const staleCutoff = new Date(Date.now() - 50 * 1000).toISOString();
-    const { data: dueFiles } = await adminClient
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const staleCutoffMs = nowMs - 50 * 1000;
+    const staleCutoff = new Date(staleCutoffMs).toISOString();
+
+    let pollRows: PollCandidateRow[] = [];
+    const { data: dueFiles, error: dueErr } = await adminClient
       .from('tracked_files')
-      .select('id')
+      .select('id, next_check_after, last_checked_at')
       .in('access_mode', ['oauth_drive', 'public_link'])
       .eq('status', 'active')
-      .or(`last_checked_at.is.null,last_checked_at.lt.${staleCutoff}`)
+      .or(`next_check_after.is.null,next_check_after.lte.${nowIso}`)
       .order('last_checked_at', { ascending: true, nullsFirst: true })
-      .limit(12);
+      .limit(30);
 
-    for (const row of Array.isArray(dueFiles) ? dueFiles : []) {
-      const fid = row.id as string;
+    if (dueErr && isMissingColumnError(dueErr)) {
+      const { data: legacyDue } = await adminClient
+        .from('tracked_files')
+        .select('id, last_checked_at')
+        .in('access_mode', ['oauth_drive', 'public_link'])
+        .eq('status', 'active')
+        .or(`last_checked_at.is.null,last_checked_at.lt.${staleCutoff}`)
+        .order('last_checked_at', { ascending: true, nullsFirst: true })
+        .limit(12);
+      pollRows = Array.isArray(legacyDue) ? (legacyDue as PollCandidateRow[]) : [];
+    } else if (Array.isArray(dueFiles)) {
+      pollRows = (dueFiles as PollCandidateRow[]).filter((row) => {
+        if (row.next_check_after) {
+          const nextMs = Date.parse(row.next_check_after);
+          return Number.isFinite(nextMs) ? nextMs <= nowMs : true;
+        }
+        if (!row.last_checked_at) {
+          return true;
+        }
+        const checkedMs = Date.parse(row.last_checked_at);
+        return !Number.isFinite(checkedMs) || checkedMs < staleCutoffMs;
+      }).slice(0, 12);
+    }
+
+    for (const row of pollRows) {
+      const fid = row.id;
       if (processedJobFileIds.has(fid)) {
         continue;
       }
@@ -275,7 +391,6 @@ export async function handler(req: Request): Promise<Response> {
       results.push({ source: 'poll', ...res });
     }
 
-    const nowIso = new Date().toISOString();
     const { data: overdueBatches } = await adminClient
       .from('ai_summary_batches')
       .select('id')

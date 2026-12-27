@@ -1,5 +1,5 @@
 begin;
-select plan(77);
+select plan(82);
 
 -- Seed two auth users (User A and User B) inside rolled-back test transaction
 insert into auth.users (id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -182,6 +182,30 @@ select results_eq(
   $$select (public.get_user_storage_bytes('22222222-2222-2222-2222-222222222222'::uuid) ->> 'storage_limit_bytes')::bigint$$,
   $$values (1073741824::bigint)$$,
   'service_role can execute get_user_storage_bytes'
+);
+
+-- 8. Daily AI usage table & atomic quota RPC isolation (5 tests)
+reset role;
+set local role anon;
+select throws_ok($$select public.consume_ai_summary_quota('22222222-2222-2222-2222-222222222222'::uuid, 5)$$, '42501', null, 'anon cannot execute consume_ai_summary_quota');
+
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select throws_ok($$select 1 from private.ai_usage_daily$$, '42501', null, 'authenticated cannot read private.ai_usage_daily');
+select throws_ok($$select public.consume_ai_summary_quota('22222222-2222-2222-2222-222222222222'::uuid, 5)$$, '42501', null, 'authenticated cannot execute consume_ai_summary_quota');
+
+reset role;
+set local role service_role;
+select results_eq(
+  $$select (public.consume_ai_summary_quota('22222222-2222-2222-2222-222222222222'::uuid, 1) ->> 'allowed')::boolean$$,
+  $$values (true)$$,
+  'service_role first AI quota call succeeds within limit'
+);
+select results_eq(
+  $$select (public.consume_ai_summary_quota('22222222-2222-2222-2222-222222222222'::uuid, 1) ->> 'allowed')::boolean$$,
+  $$values (false)$$,
+  'service_role second AI quota call blocked at daily limit'
 );
 
 select * from finish();

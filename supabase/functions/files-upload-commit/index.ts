@@ -5,6 +5,7 @@ import {
   jsonResponse,
   requireAuthenticatedUser
 } from '../_shared/http.ts';
+import { checkTrackedFilesLimit } from '../_shared/abuseControls.ts';
 import { checkStorageQuota } from '../_shared/storageQuota.ts';
 import { attachAiBatch } from '../_shared/syncCore.ts';
 import { evaluateWatchRulesAndNotify } from '../_shared/watchlist.ts';
@@ -197,6 +198,21 @@ export async function handler(req: Request): Promise<Response> {
     const nowIso = new Date().toISOString();
 
     if (isNew) {
+      const fileLimit = await checkTrackedFilesLimit(adminClient, user.id);
+      if (!fileLimit.allowed) {
+        await adminClient.storage.from('tracked-files').remove([rawStoragePath, snapshotStoragePath]);
+        return jsonResponse(
+          req,
+          {
+            error: `You reached the limit of ${fileLimit.limit} tracked files. Remove an unused file to upload another.`,
+            code: 'tracked_files_limit_exceeded',
+            currentCount: fileLimit.currentCount,
+            limit: fileLimit.limit
+          },
+          429
+        );
+      }
+
       const quota = await checkStorageQuota(adminClient, user.id, {
         alreadyUploadedBytes: actualRawSize + actualSnapshotSize
       });

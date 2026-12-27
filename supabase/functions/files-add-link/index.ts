@@ -1,3 +1,4 @@
+import { checkTrackedFilesLimit } from '../_shared/abuseControls.ts';
 import { checkStorageQuota } from '../_shared/storageQuota.ts';
 import {
   checkRevisionsAccess,
@@ -113,6 +114,20 @@ export async function handler(req: Request): Promise<Response> {
     if (existing) {
       await activateUserTab(adminClient, user.id, existing.id);
       return jsonResponse(req, { file: existing, alreadyTracked: true });
+    }
+
+    const fileLimit = await checkTrackedFilesLimit(adminClient, user.id);
+    if (!fileLimit.allowed) {
+      return jsonResponse(
+        req,
+        {
+          error: `You reached the limit of ${fileLimit.limit} tracked files. Remove an unused file to add another.`,
+          code: 'tracked_files_limit_exceeded',
+          currentCount: fileLimit.currentCount,
+          limit: fileLimit.limit
+        },
+        429
+      );
     }
 
     const accessToken = await getValidGoogleAccessToken(adminClient, user.id);

@@ -11,6 +11,7 @@ import {
   type DriveFileMetadata
 } from './googleDrive.ts';
 import { encodeAndHashSnapshot, type FileSnapshot } from './snapshot.ts';
+import { computeNextCheckAfterIso, isMissingColumnError, isTrivialChangeForAi } from './abuseControls.ts';
 import { checkStorageQuota } from './storageQuota.ts';
 import { evaluateWatchRulesAndNotify } from './watchlist.ts';
 
@@ -32,6 +33,22 @@ export interface SyncFileResult {
   watchMatches?: number;
   alertsCreated?: number;
   message?: string;
+}
+
+async function updateTrackedFileResilient(
+  adminClient: SupabaseClient,
+  fileId: string,
+  basePatch: Record<string, unknown>,
+  backoffPatch: Record<string, unknown>
+): Promise<void> {
+  const { error } = await adminClient
+    .from('tracked_files')
+    .update({ ...basePatch, ...backoffPatch })
+    .eq('id', fileId);
+
+  if (error && isMissingColumnError(error)) {
+    await adminClient.from('tracked_files').update(basePatch).eq('id', fileId);
+  }
 }
 
 export async function attachAiBatch(
@@ -164,13 +181,20 @@ export async function syncTrackedFileById(
             : 'application/vnd.google-apps.spreadsheet'
       };
     } else {
-      await adminClient
-        .from('tracked_files')
-        .update({
+      const nextFailures =
+        (typeof fileRow.consecutive_failures === 'number' ? fileRow.consecutive_failures : 0) + 1;
+      await updateTrackedFileResilient(
+        adminClient,
+        fileId,
+        {
           last_checked_at: nowIso,
           error_message: 'Could not read Google Drive metadata. Check your Google connection.'
-        })
-        .eq('id', fileId);
+        },
+        {
+          consecutive_failures: nextFailures,
+          next_check_after: computeNextCheckAfterIso(nextFailures)
+        }
+      );
       return {
         fileId,
         title: fileRow.title,
@@ -229,13 +253,20 @@ export async function syncTrackedFileById(
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to fetch latest content.';
-    await adminClient
-      .from('tracked_files')
-      .update({
+    const nextFailures =
+      (typeof fileRow.consecutive_failures === 'number' ? fileRow.consecutive_failures : 0) + 1;
+    await updateTrackedFileResilient(
+      adminClient,
+      fileId,
+      {
         last_checked_at: nowIso,
         error_message: message
-      })
-      .eq('id', fileId);
+      },
+      {
+        consecutive_failures: nextFailures,
+        next_check_after: computeNextCheckAfterIso(nextFailures)
+      }
+    );
     return { fileId, title: fileRow.title, status: 'error', message };
   }
 
@@ -264,17 +295,22 @@ export async function syncTrackedFileById(
 
   const packed = await encodeAndHashSnapshot(snapshot);
   if (fileRow.last_content_hash === packed.contentHash) {
-    await adminClient
-      .from('tracked_files')
-      .update({
+    await updateTrackedFileResilient(
+      adminClient,
+      fileId,
+      {
         status: 'active',
         can_read_revisions: canReadRevisions,
         last_revision_id: latestRevisionId ?? fileRow.last_revision_id,
         last_remote_modified_at: meta.modifiedTime ?? fileRow.last_remote_modified_at,
         last_checked_at: nowIso,
         error_message: null
-      })
-      .eq('id', fileId);
+      },
+      {
+        consecutive_failures: 0,
+        next_check_after: null
+      }
+    );
 
     return { fileId, title: fileRow.title, status: 'unchanged' };
   }
@@ -398,9 +434,10 @@ export async function syncTrackedFileById(
       )
     : packed.compressedBytes;
 
-  await adminClient
-    .from('tracked_files')
-    .update({
+  await updateTrackedFileResilient(
+    adminClient,
+    fileId,
+    {
       status: 'active',
       can_read_revisions: canReadRevisions,
       latest_version_number: nextVersionNumber,
@@ -411,10 +448,25 @@ export async function syncTrackedFileById(
       last_checked_at: nowIso,
       last_synced_at: nowIso,
       error_message: null
-    })
-    .eq('id', fileId);
+    },
+    {
+      consecutive_failures: 0,
+      next_check_after: null
+    }
+  );
 
-  const batchId = await attachAiBatch(adminClient, userId, fileId);
+  const changeType = diffResult?.changeType ?? 'edited';
+  const diffJson = diffResult
+    ? (diffResult.inlinePayload as unknown as Record<string, unknown>)
+    : { note: 'Content updated (previous snapshot was unavailable for comparison).' };
+  const diffStats = diffResult?.stats ?? { compressedBytes: packed.compressedBytes };
+  const trivialVerdict = isTrivialChangeForAi({
+    change_type: changeType,
+    diff_stats: diffStats,
+    diff_json: diffJson
+  });
+
+  const batchId = trivialVerdict.trivial ? null : await attachAiBatch(adminClient, userId, fileId);
 
   const { data: insertedChange } = await adminClient
     .from('file_changes')
@@ -423,16 +475,15 @@ export async function syncTrackedFileById(
       user_id: userId,
       from_version_id: prevVersion?.id ?? null,
       to_version_id: newVersion.id,
-      change_type: diffResult?.changeType ?? 'edited',
-      diff_json: diffResult
-        ? (diffResult.inlinePayload as unknown as Record<string, unknown>)
-        : { note: 'Content updated (previous snapshot was unavailable for comparison).' },
+      change_type: changeType,
+      diff_json: diffJson,
       diff_storage_path: diffStoragePath,
-      diff_stats: diffResult?.stats ?? { compressedBytes: packed.compressedBytes },
+      diff_stats: diffStats,
       author_name: authorName,
       author_email: authorEmail,
       ai_batch_id: batchId,
-      ai_status: batchId ? 'batched' : 'pending',
+      ai_status: trivialVerdict.trivial ? 'skipped' : batchId ? 'batched' : 'pending',
+      ai_error: trivialVerdict.trivial ? (trivialVerdict.reason ?? 'AI summary skipped.') : null,
       changed_at: changedAtIso,
       detected_at: nowIso
     })

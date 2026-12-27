@@ -348,6 +348,7 @@ export function FileWorkspace({
     changes.find((c) => c.ai_status === 'completed' && c.ai_summary) ??
     changes.find((c) => c.ai_status === 'pending' || c.ai_status === 'batched') ??
     changes.find((c) => c.ai_status === 'failed') ??
+    changes.find((c) => c.ai_status === 'skipped') ??
     null;
   const latestAdded =
     typeof latestNonInitial?.diff_stats?.addedCount === 'number'
@@ -755,6 +756,14 @@ export function FileWorkspace({
                           title={entry.ai_error ?? 'Could not generate an AI summary.'}
                         >
                           Summary unavailable
+                        </span>
+                      )}
+                      {entry.ai_status === 'skipped' && (
+                        <span
+                          className="dw-badge"
+                          title={entry.ai_error ?? 'AI summary skipped for this update.'}
+                        >
+                          Summary skipped
                         </span>
                       )}
                     </div>
