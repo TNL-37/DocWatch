@@ -91,20 +91,107 @@ npx supabase test db
 npx supabase stop
 ```
 
-## Edge Function Secrets
+## Environment Variables & Edge Function Secrets
 
-Set these in **Supabase Dashboard -> Edge Functions -> Secrets**:
+### Frontend variables (`import.meta.env.*`)
 
-- `GEMINI_API_KEY` - Google AI Studio key for `gemini-3.5-flash-lite`
-- `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` - Google OAuth (`drive.readonly` scope)
-- `GOOGLE_API_KEY` *(optional)* - Enhances unauthenticated public Sheet/Drive reads
-- `WORKER_SHARED_SECRET` - Shared secret for `pg_cron` -> `sync-worker`
+Set these in `.env.local` (local dev) and **Vercel -> Project Settings -> Environment Variables** (production). See `.env.example`:
 
-Deploy functions:
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL` | Required | Supabase project URL (`https://<YOUR_PROJECT_REF>.supabase.co`), used by Supabase client and resumable TUS uploads (`src/lib/env.ts`, `src/lib/resumableUpload.ts`). |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Required | Supabase publishable/anon key for browser API calls and TUS uploads (`src/lib/env.ts`, `src/lib/resumableUpload.ts`). |
+| `VITE_GOOGLE_CLIENT_ID` | Required (for Drive) | Google OAuth 2.0 Web client ID (`src/lib/env.ts`). |
+| `VITE_VAPID_PUBLIC_KEY` | Optional (for Push) | URL-safe base64 Web Push public key matching `VAPID_PUBLIC_KEY` (`src/lib/notifications.ts`). |
 
-```bash
-npx supabase functions deploy --project-ref <your-project-ref> --no-verify-jwt
-```
+### Edge Function secrets (`Deno.env.get(...)`)
+
+Set user-managed secrets in **Supabase Dashboard -> Edge Functions -> Secrets** (or `npx supabase secrets set`). Runtime variables are injected automatically by Supabase:
+
+| Name | Required | Purpose |
+| --- | --- | --- |
+| `SUPABASE_URL` | Auto-injected | Project base URL (`_shared/http.ts`). Provided automatically by the Supabase Edge Functions runtime. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Auto-injected | Privileged server key for `createAdminClient()` (`_shared/http.ts`). Provided automatically by Supabase; never expose to the browser. |
+| `SB_SECRET_KEY` | Optional fallback | Alternate server secret key read only if `SUPABASE_SERVICE_ROLE_KEY` is unset (`_shared/http.ts`). |
+| `TOKEN_ENCRYPTION_KEY` | Required | AES-256-GCM key used to encrypt Google OAuth tokens and PKCE verifiers (`_shared/crypto.ts`). **Must decode to exactly 32 bytes** (either 64 hex chars or base64 decoding to 32 bytes). |
+| `GOOGLE_CLIENT_ID` | Required | Google OAuth 2.0 Web client ID (`_shared/googleOAuth.ts`). |
+| `GOOGLE_CLIENT_SECRET` | Required | Google OAuth 2.0 Web client secret (`_shared/googleOAuth.ts`). |
+| `GOOGLE_API_KEY` | Optional | API key to improve unauthenticated reads for public Sheets/Drive files (`_shared/googleDrive.ts`). |
+| `GEMINI_API_KEY` | Required (for AI) | Google AI Studio key for `gemini-3.5-flash-lite` change summaries (`_shared/geminiSummary.ts`). |
+| `APP_ALLOWED_ORIGINS` | Required (prod) | Comma-separated CORS/redirect origin allowlist, e.g. `https://<YOUR_VERCEL_DOMAIN>,http://localhost:5173` (`_shared/http.ts`). Falls back to localhost defaults when unset. |
+| `APP_DEFAULT_RETURN_URL` | Optional | Default post-OAuth redirect URL; must match an origin in `APP_ALLOWED_ORIGINS` (`_shared/http.ts`). Defaults to `<first allowed origin>/settings`. |
+| `VAPID_PUBLIC_KEY` | Optional (for Push) | Web Push VAPID public key (`_shared/webPush.ts`). Must match `VITE_VAPID_PUBLIC_KEY`. |
+| `VAPID_PRIVATE_KEY` | Optional (for Push) | Web Push VAPID private key (`_shared/webPush.ts`). Keep strictly server-side. |
+| `VAPID_SUBJECT` | Optional | Contact URI for Web Push JWT (`mailto:<YOUR_EMAIL>` or `https://<YOUR_DOMAIN>`). Defaults to the repo URL when unset (`_shared/webPush.ts`). |
+| `WORKER_SHARED_SECRET` | Required | Shared secret matched via `x-worker-secret` header on `sync-worker` (`sync-worker/index.ts`). |
+| `DOCWATCH_DISABLE_SERVE` | Test-only | Set to `1` only inside Deno unit/auth tests to import `handler` without starting `Deno.serve`. **Do not set in production.** |
+
+### Generating keys
+
+- **`TOKEN_ENCRYPTION_KEY` (exactly 32 bytes as 64 hex chars):**
+  ```bash
+  openssl rand -hex 32
+  ```
+  *(PowerShell alternative without OpenSSL:)*
+  ```powershell
+  $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ([BitConverter]::ToString($b) -replace '-','').ToLower()
+  ```
+- **`WORKER_SHARED_SECRET`:** generate another random 32-byte hex string with the same command above (use a different value from `TOKEN_ENCRYPTION_KEY`).
+- **`VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`:**
+  ```bash
+  npx web-push generate-vapid-keys
+  ```
+  Copy the **Public Key** to both `VAPID_PUBLIC_KEY` (Supabase Secret) and `VITE_VAPID_PUBLIC_KEY` (frontend env), and copy the **Private Key** only to `VAPID_PRIVATE_KEY` (Supabase Secret).
+
+## Setup from Scratch
+
+1. **Create the Supabase project** in the Supabase Dashboard. Note your **Project Ref** (`<YOUR_PROJECT_REF>`), **Project URL**, and **Publishable/Anon key**.
+2. **Run database migrations in order** (via Supabase SQL Editor or `npx supabase db push`):
+   - `supabase/migrations/0001_initial_schema.sql`
+   - `supabase/migrations/0002_oauth_rpcs.sql`
+   - `supabase/migrations/0003_watchlists_and_sync.sql`
+   *(Apply any newer `0004_*.sql`, `0005_*.sql`, ... files in numeric order.)*
+3. **Enable `pg_cron` and `pg_net` extensions** in **Supabase Dashboard -> Database -> Extensions** (or via SQL below).
+4. **Schedule the 1-minute `sync-worker` cron job** in the Supabase SQL Editor. Replace `<YOUR_PROJECT_REF>` and `<YOUR_WORKER_SHARED_SECRET>` (must match your `WORKER_SHARED_SECRET` secret):
+   ```sql
+   create extension if not exists pg_cron with schema pg_catalog;
+   create extension if not exists pg_net with schema extensions;
+
+   select cron.schedule(
+     'docwatch-sync-worker-1m',
+     '* * * * *',
+     $$
+     select net.http_post(
+       url := 'https://<YOUR_PROJECT_REF>.supabase.co/functions/v1/sync-worker',
+       headers := jsonb_build_object(
+         'Content-Type', 'application/json',
+         'x-worker-secret', '<YOUR_WORKER_SHARED_SECRET>'
+       ),
+       body := '{}'::jsonb
+     );
+     $$
+   );
+   ```
+   *(Tip: to avoid keeping the raw secret inside `cron.job`, you can store it in Supabase Vault and read `(select decrypted_secret from vault.decrypted_secrets where name = 'docwatch_worker_secret')` inside `jsonb_build_object`.)*
+5. **Set Edge Function secrets** in **Supabase Dashboard -> Edge Functions -> Secrets** using the table and key-generation commands above. Do not commit secrets to git.
+6. **Deploy all 11 Edge Functions:**
+   ```bash
+   npx supabase functions deploy --project-ref <YOUR_PROJECT_REF> --no-verify-jwt
+   ```
+   *(All functions set `verify_jwt = false` in `supabase/config.toml` and enforce auth inside each handler.)*
+7. **Configure the Google Cloud OAuth client:**
+   - Enable the **Google Drive API**, **Google Docs API**, and **Google Sheets API**.
+   - Create an **OAuth 2.0 Client ID** (type: **Web application**).
+   - Add **Authorized redirect URI:**
+     `https://<YOUR_PROJECT_REF>.supabase.co/functions/v1/google-oauth-callback`
+   - Add **Authorized JavaScript origins:** `http://localhost:5173` and `https://<YOUR_VERCEL_DOMAIN>`.
+   - Set **TODO:** verify your OAuth consent screen publishing status, verification status, and test users (see Task A6).
+   - Put the Client ID and Client Secret in `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, and the Client ID in `VITE_GOOGLE_CLIENT_ID`.
+8. **Configure Supabase Auth URLs** (**Dashboard -> Authentication -> URL Configuration**):
+   - Set **Site URL** to `https://<YOUR_VERCEL_DOMAIN>`.
+   - Add redirect URLs for `http://localhost:5173/**` and `https://<YOUR_VERCEL_DOMAIN>/**`.
+9. **Configure frontend env vars:** copy `.env.example` to `.env.local` for local dev (`npm install && npm run dev`), and add the same 4 `VITE_*` variables in **Vercel -> Project Settings -> Environment Variables**.
+10. **Deploy to Vercel:** import the GitHub repo (framework: Vite, build command: `npm run build`, output directory: `dist`). `vercel.json` already handles SPA rewrites and the `/push-sw.js` `Service-Worker-Allowed: /docwatch-push/` header. Update `APP_ALLOWED_ORIGINS` and `APP_DEFAULT_RETURN_URL` in Supabase Secrets to include your live Vercel URL.
 
 ## Security Notes
 
