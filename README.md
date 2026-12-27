@@ -1,5 +1,7 @@
 # DocWatch
 
+[![CI](https://github.com/TNL-37/DocWatch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TNL-37/DocWatch/actions/workflows/ci.yml)
+
 Track live changes across Google Docs, Google Sheets, Google Drive files, and local uploads - with exact line/cell diffs, version history, keyword/cell alerts, device push notifications, and plain-English AI summaries.
 
 **Live App:** https://doc-watch.vercel.app
