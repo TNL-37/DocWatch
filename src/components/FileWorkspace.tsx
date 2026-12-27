@@ -565,7 +565,15 @@ export function FileWorkspace({
                         <span className="dw-badge dw-badge-ok">AI summary</span>
                       )}
                       {(entry.ai_status === 'pending' || entry.ai_status === 'batched') && (
-                        <span className="dw-badge dw-badge-warn">AI summary queued (Phase 4)</span>
+                        <span className="dw-badge dw-badge-warn">AI summary pending (2-min batch)</span>
+                      )}
+                      {entry.ai_status === 'failed' && (
+                        <span
+                          className="dw-badge dw-badge-warn"
+                          title={entry.ai_error ?? 'AI summary could not be generated.'}
+                        >
+                          AI summary failed
+                        </span>
                       )}
                     </div>
                     <span className="dw-helper-text">{formatIST(entry.changed_at || entry.detected_at)}</span>
