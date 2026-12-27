@@ -95,3 +95,5 @@ npx supabase functions deploy --project-ref <your-project-ref> --no-verify-jwt
 - Fixed Drive MIME type detection and added server-side `.docx`, `.xlsx`, and `.pdf` content parsing in `driveBinaryParser.ts`, plus control-character cleanup (`\u000b`) for clean Word/Docs diffs.
 - Added `AbortSignal.timeout` guards and Drive export fallbacks for Google API fetches.
 - Redesigned the UI into a clean 2-pane workspace with plain-English wording, persistent Light/Dark mode, high-contrast diffs, and 20-second foreground auto-checking.
+- Filtered unchanged `tracked_files` Realtime updates in `DashboardPage.tsx` with debounced silent reloads to prevent UI flickers during 20-second auto-checks (`f52afaf`).
+- Added a fast-skip check in `syncCore.ts` comparing Drive `modifiedTime` and `headRevisionId` to avoid re-downloading and re-parsing unchanged `.docx`, `.xlsx`, and `.pdf` files on polls (`e3b44a2`).
