@@ -181,7 +181,7 @@ export function AddSourceModal({
     setTrackingDriveId(item.id);
     setDriveError(null);
     try {
-      const res = await addGoogleLink(item.webViewLink || item.id);
+      const res = await addGoogleLink(item.id);
       onComplete({
         file: res.file,
         notice: res.alreadyTracked

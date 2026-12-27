@@ -139,11 +139,15 @@ export function mimeToSourceType(
   mimeType: string,
   hintType: TrackedSourceType = 'google_drive_other'
 ): TrackedSourceType {
-  if (mimeType === 'application/vnd.google-apps.document') {
+  const normalized = mimeType.trim().toLowerCase();
+  if (normalized === 'application/vnd.google-apps.document') {
     return 'google_doc';
   }
-  if (mimeType === 'application/vnd.google-apps.spreadsheet') {
+  if (normalized === 'application/vnd.google-apps.spreadsheet') {
     return 'google_sheet';
+  }
+  if (normalized.length > 0) {
+    return 'google_drive_other';
   }
   return hintType === 'google_doc' || hintType === 'google_sheet' ? hintType : 'google_drive_other';
 }
