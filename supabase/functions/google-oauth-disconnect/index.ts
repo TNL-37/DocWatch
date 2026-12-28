@@ -1,4 +1,5 @@
 import { decryptSecret } from '../_shared/crypto.ts';
+import { stopDriveWatchChannel } from '../_shared/driveWebhook.ts';
 import { revokeGoogleToken } from '../_shared/googleOAuth.ts';
 import {
   buildCorsHeaders,
@@ -38,7 +39,29 @@ export async function handler(req: Request): Promise<Response> {
       ? ((tokenRows[0] as TokenRow | undefined) ?? null)
       : ((tokenRows as TokenRow | null) ?? null);
 
+    const { data: activeChannels } = await adminClient
+      .from('drive_watch_channels')
+      .select('google_channel_id, google_resource_id')
+      .eq('user_id', user.id)
+      .eq('status', 'active');
+
     if (row) {
+      try {
+        if (row.encrypted_access_token && row.access_token_iv && Array.isArray(activeChannels)) {
+          const accessToken = await decryptSecret(row.encrypted_access_token, row.access_token_iv);
+          for (const ch of activeChannels) {
+            if (ch.google_channel_id && ch.google_resource_id) {
+              await stopDriveWatchChannel(
+                accessToken,
+                String(ch.google_channel_id),
+                String(ch.google_resource_id)
+              );
+            }
+          }
+        }
+      } catch {
+        // Ignore stop errors during disconnect
+      }
       try {
         const refreshToken = await decryptSecret(row.encrypted_refresh_token, row.refresh_token_iv);
         await revokeGoogleToken(refreshToken);

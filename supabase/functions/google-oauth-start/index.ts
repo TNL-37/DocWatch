@@ -1,5 +1,5 @@
 import { createPkceChallenge, encryptSecret, randomBase64Url, sha256Hex } from '../_shared/crypto.ts';
-import { getGoogleOAuthConfig, getGoogleScopes } from '../_shared/googleOAuth.ts';
+import { getGoogleDriveScopeMode, getGoogleOAuthConfig, getGoogleScopes } from '../_shared/googleOAuth.ts';
 import {
   buildCorsHeaders,
   createAdminClient,
@@ -75,7 +75,7 @@ export async function handler(req: Request): Promise<Response> {
       response_type: 'code',
       scope: getGoogleScopes().join(' '),
       access_type: 'offline',
-      include_granted_scopes: 'true',
+      include_granted_scopes: getGoogleDriveScopeMode() === 'file' ? 'false' : 'true',
       prompt: 'consent select_account',
       state: rawState,
       code_challenge: codeChallenge,

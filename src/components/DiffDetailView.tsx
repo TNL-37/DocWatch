@@ -40,9 +40,12 @@ export function DiffDetailView({
   const [fullPayload, setFullPayload] = useState<DiffPayload | null>(null);
   const [loadingFull, setLoadingFull] = useState(false);
   const [fullError, setFullError] = useState<string | null>(null);
+  const [showIgnored, setShowIgnored] = useState(false);
 
   const rawPayload = fullPayload ?? initialPayload;
-  const filtered = rawPayload && ignoreRules ? filterDiffPayload(rawPayload, ignoreRules) : null;
+  const filtered =
+    rawPayload && ignoreRules && !showIgnored ? filterDiffPayload(rawPayload, ignoreRules) : null;
+  const ignoredCount = filtered?.ignoredCount ?? 0;
   const activePayload = filtered ? filtered.payload : rawPayload;
   if (!activePayload) {
     return null;
@@ -54,6 +57,22 @@ export function DiffDetailView({
   const hasEntries = activePayload.entries.length > 0 || hasSheetMeta;
 
   if (!hasEntries && !activePayload.note) {
+    if (ignoredCount > 0) {
+      return (
+        <div className="dw-diff-shell" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <span className="dw-helper-text" style={{ margin: 0 }}>
+            {ignoredCount} change{ignoredCount === 1 ? '' : 's'} hidden by your ignore rules.
+          </span>
+          <button
+            type="button"
+            className="dw-btn dw-btn-secondary dw-btn-sm"
+            onClick={() => setShowIgnored(true)}
+          >
+            Show hidden
+          </button>
+        </div>
+      );
+    }
     return null;
   }
 
@@ -104,6 +123,28 @@ export function DiffDetailView({
           <h3 className="bento-diff-title">
             {title || `Exact Diff (${activePayload.totalEntries})`}
           </h3>
+          {ignoredCount > 0 && (
+            <button
+              type="button"
+              className="dw-badge"
+              style={{ border: 'none', cursor: 'pointer' }}
+              onClick={() => setShowIgnored(true)}
+              title="Click to show filtered changes"
+            >
+              {ignoredCount} hidden
+            </button>
+          )}
+          {showIgnored && ignoreRules && (ignoreRules.ignoreWhitespace || ignoreRules.patterns.length > 0) && (
+            <button
+              type="button"
+              className="dw-badge dw-badge-info"
+              style={{ border: 'none', cursor: 'pointer' }}
+              onClick={() => setShowIgnored(false)}
+              title="Click to re-apply ignore rules"
+            >
+              Hide filtered
+            </button>
+          )}
         </div>
 
         <div className="bento-diff-controls">

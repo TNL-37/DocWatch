@@ -9,6 +9,7 @@ import { timingSafeEqual } from '../_shared/crypto.ts';
 import { generateBatchChangeSummary, type BatchChangeInput } from '../_shared/geminiSummary.ts';
 import { createAdminClient } from '../_shared/http.ts';
 import { syncTrackedFileById } from '../_shared/syncCore.ts';
+import { maintainDriveWatchChannels } from '../_shared/driveWebhook.ts';
 import { buildWorkerSummaryMetric, logWorkerMetric } from '../_shared/telemetry.ts';
 
 interface ExplainBatchOutcome {
@@ -410,6 +411,19 @@ export async function handler(req: Request): Promise<Response> {
       aiResults.push(outcome);
     }
 
+    let webhookMaintenance = { registered: 0, renewed: 0, errors: 0 };
+    try {
+      webhookMaintenance = await maintainDriveWatchChannels(adminClient);
+    } catch (err) {
+      console.warn(
+        JSON.stringify({
+          event: 'drive_watch_maintenance_error',
+          message: err instanceof Error ? err.message : 'Unknown error'
+        })
+      );
+      webhookMaintenance.errors += 1;
+    }
+
     logWorkerMetric(
       buildWorkerSummaryMetric({
         startedAtMs,
@@ -425,6 +439,7 @@ export async function handler(req: Request): Promise<Response> {
         ok: true,
         checked: results.length,
         aiBatchesProcessed: aiResults.length,
+        webhookMaintenance,
         results,
         aiResults
       }),

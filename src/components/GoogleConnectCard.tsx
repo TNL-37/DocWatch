@@ -78,6 +78,10 @@ export function GoogleConnectCard({ returnTo }: GoogleConnectCardProps) {
 
   const isConnected =
     googleConnection?.status === 'connected' && googleConnection.has_drive_readonly;
+  const hasFileScopeOnly = Boolean(
+    googleConnection?.scopes.includes('https://www.googleapis.com/auth/drive.file') &&
+      !googleConnection.scopes.includes('https://www.googleapis.com/auth/drive.readonly')
+  );
   const needsReauth = googleConnection?.status === 'needs_reauth';
 
   async function handleConnect() {
@@ -137,7 +141,7 @@ export function GoogleConnectCard({ returnTo }: GoogleConnectCardProps) {
     <article className="surface-card">
       <div className="card-title-row">
         <ShieldCheck size={20} className="accent-icon" aria-hidden="true" />
-        <h2>Google Drive read-only access</h2>
+        <h2>{hasFileScopeOnly ? 'Google Drive access (selected files)' : 'Google Drive access'}</h2>
       </div>
 
       {isConnected && (
@@ -181,7 +185,9 @@ export function GoogleConnectCard({ returnTo }: GoogleConnectCardProps) {
 
       <p className="card-body-text">
         {isConnected
-          ? `Connected ${formatIST(googleConnection.connected_at)}. Background checks stay active even after you sign out (while in Google Testing mode, you may need to reconnect every 7 days).`
+          ? hasFileScopeOnly
+            ? `Connected ${formatIST(googleConnection.connected_at)}. DocWatch only accesses files you select via Google Picker, and checks stay active even after you sign out.`
+            : `Connected ${formatIST(googleConnection.connected_at)}. Background checks stay active even after you sign out (while in Google Testing mode, you may need to reconnect about every 7 days).`
           : 'Connect your Google account with read-only Drive access so DocWatch can open linked files and keep tracking changes after logout. Tokens stay encrypted on the server only.'}
       </p>
 

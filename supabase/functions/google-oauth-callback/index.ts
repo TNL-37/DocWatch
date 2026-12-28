@@ -1,5 +1,5 @@
 import { decryptSecret, encryptSecret, sha256Hex } from '../_shared/crypto.ts';
-import { getGoogleOAuthConfig, hasAnyDriveScope } from '../_shared/googleOAuth.ts';
+import { getGoogleDriveScopeMode, getGoogleOAuthConfig, hasAnyDriveScope } from '../_shared/googleOAuth.ts';
 import {
   createAdminClient,
   getDefaultReturnUrl,
@@ -141,14 +141,19 @@ Deno.serve(async (req: Request) => {
           scopes: grantedScopes,
           status: 'needs_reauth',
           has_drive_readonly: false,
-          last_error: 'Read-only Google Drive permission was not checked on Google consent screen.'
+          last_error:
+            getGoogleDriveScopeMode() === 'file'
+              ? 'Google Drive file permission was not granted on the consent screen.'
+              : 'Read-only Google Drive permission was not checked on Google consent screen.'
         },
         { onConflict: 'user_id' }
       );
       return redirectWithResult(
         safeReturn,
         'error',
-        'Please allow the "See and download all your Google Drive files" checkbox when connecting.'
+        getGoogleDriveScopeMode() === 'file'
+          ? 'Please approve Google Drive access when connecting so DocWatch can watch the files you select in Google Picker.'
+          : 'Please allow the "See and download all your Google Drive files" checkbox when connecting.'
       );
     }
 

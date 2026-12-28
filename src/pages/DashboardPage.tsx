@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AddSourceModal, type ModalMode } from '../components/AddSourceModal';
+import { AlertDigestBar } from '../components/AlertDigestBar';
 import { AlertsInbox } from '../components/AlertsInbox';
 import { AppShell } from '../components/AppShell';
 import {
@@ -169,6 +170,10 @@ export function DashboardPage() {
 
   const googleConnected =
     googleConnection?.status === 'connected' && googleConnection.has_drive_readonly;
+  const isFileScopeOnly = Boolean(
+    googleConnection?.scopes.includes('https://www.googleapis.com/auth/drive.file') &&
+      !googleConnection.scopes.includes('https://www.googleapis.com/auth/drive.readonly')
+  );
   const hasLiveLinks = useMemo(
     () => files.some((item) => item.access_mode !== 'uploaded' && item.status !== 'paused'),
     [files]
@@ -182,6 +187,13 @@ export function DashboardPage() {
     () => alerts.filter((alert) => !alert.is_read).length,
     [alerts]
   );
+  const fileTitlesById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const f of files) {
+      map[f.id] = f.title;
+    }
+    return map;
+  }, [files]);
 
   const reloadAllData = useCallback(async (uid: string, silent = false) => {
     if (!silent) {
@@ -1048,7 +1060,9 @@ export function DashboardPage() {
               }
             >
               {userId && (
-                <AlertsInbox
+                <>
+                  <AlertDigestBar alerts={alerts} fileTitlesById={fileTitlesById} />
+                  <AlertsInbox
                   variant="rail"
                   alerts={alerts}
                   unreadCount={unreadAlertsCount}
@@ -1070,7 +1084,8 @@ export function DashboardPage() {
                     setAlerts((prev) => prev.filter((item) => item.id !== alertId));
                     void deleteWatchAlert(userId, alertId).catch(() => undefined);
                   }}
-                />
+                  />
+                </>
               )}
             </div>
           </aside>
@@ -1081,6 +1096,7 @@ export function DashboardPage() {
             key={modalRequest.key}
             userId={userId}
             googleConnected={googleConnected}
+            isFileScopeOnly={isFileScopeOnly}
             initialMode={modalRequest.mode}
             updateTargetFile={modalRequest.updateTargetFile}
             onClose={() => setModalRequest(null)}

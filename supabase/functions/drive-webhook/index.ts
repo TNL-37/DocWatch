@@ -25,8 +25,8 @@ export async function handler(req: Request): Promise<Response> {
     const adminClient = createAdminClient();
     const { data: channel, error: chErr } = await adminClient
       .from('drive_watch_channels')
-      .select('id, user_id, resource_id, webhook_token_hash, expires_at, status')
-      .eq('id', headers.channelId)
+      .select('id, user_id, google_channel_id, google_resource_id, webhook_token_hash, expires_at, status')
+      .eq('google_channel_id', headers.channelId)
       .maybeSingle();
 
     if (chErr || !channel) {
@@ -56,8 +56,7 @@ export async function handler(req: Request): Promise<Response> {
         .from('drive_watch_channels')
         .update({
           status: expired ? 'expired' : channel.status,
-          last_notification_at: nowIso,
-          updated_at: nowIso
+          last_notification_at: nowIso
         })
         .eq('id', channel.id);
 
@@ -70,9 +69,8 @@ export async function handler(req: Request): Promise<Response> {
     await adminClient
       .from('drive_watch_channels')
       .update({
-        resource_id: headers.resourceId || channel.resource_id || null,
-        last_notification_at: nowIso,
-        updated_at: nowIso
+        google_resource_id: headers.resourceId || channel.google_resource_id || null,
+        last_notification_at: nowIso
       })
       .eq('id', channel.id);
 
@@ -103,7 +101,7 @@ export async function handler(req: Request): Promise<Response> {
         p_dedupe_key: `webhook:${fid}:${dedupeBucket}`,
         p_payload: {
           origin: 'webhook',
-          channelId: channel.id,
+          channelId: channel.google_channel_id,
           messageNumber: headers.messageNumber || null
         },
         p_run_after: nowIso

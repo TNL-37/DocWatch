@@ -6,11 +6,13 @@ import {
   Clock,
   Download,
   ExternalLink,
+  Filter,
   FileText,
   History,
   Loader2,
   Pencil,
   RefreshCw,
+  Share2,
   Sparkles,
   Trash2,
   Upload,
@@ -29,6 +31,8 @@ import {
   sourceTypeLabel,
   versionOriginLabel
 } from '../lib/format';
+import type { IgnoreRuleConfig } from '../lib/ignoreRules';
+import { buildReadOnlyShareUrl } from '../lib/shareLink';
 import { compareSnapshots, type SnapshotCompareResult } from '../lib/snapshotCompare';
 import { supabase } from '../lib/supabase';
 import { formatIST } from '../lib/time';
@@ -168,7 +172,30 @@ export function FileWorkspace({
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const ignoreStorageKey = `docwatch.ignore.${file.id}`;
   const [downloadingPath, setDownloadingPath] = useState<string | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [showFilterBar, setShowFilterBar] = useState(false);
+  const [ignorePrefs, setIgnorePrefs] = useState<{
+    ignoreWhitespace: boolean;
+    patternsInput: string;
+  }>(() => {
+    try {
+      const saved = window.localStorage.getItem(`docwatch.ignore.${file.id}`);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { ignoreWhitespace?: unknown; patternsInput?: unknown };
+        return {
+          ignoreWhitespace: parsed.ignoreWhitespace === true,
+          patternsInput: typeof parsed.patternsInput === 'string' ? parsed.patternsInput : ''
+        };
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+    return { ignoreWhitespace: false, patternsInput: '' };
+  });
+  const ignoreWhitespace = ignorePrefs.ignoreWhitespace;
+  const ignorePatternsInput = ignorePrefs.patternsInput;
   const [compareFromId, setCompareFromId] = useState<string>('');
   const [compareToId, setCompareToId] = useState<string>('');
   const [comparingVersions, setComparingVersions] = useState(false);
@@ -424,6 +451,48 @@ export function FileWorkspace({
     metaLoading
   ]);
 
+
+
+  const activeIgnoreRules: IgnoreRuleConfig = {
+    ignoreWhitespace,
+    patterns: ignorePatternsInput
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0)
+  };
+  const hasActiveIgnoreRules =
+    activeIgnoreRules.ignoreWhitespace || activeIgnoreRules.patterns.length > 0;
+
+  function persistIgnorePrefs(nextWhitespace: boolean, nextPatterns: string) {
+    setIgnorePrefs({ ignoreWhitespace: nextWhitespace, patternsInput: nextPatterns });
+    try {
+      window.localStorage.setItem(
+        ignoreStorageKey,
+        JSON.stringify({ ignoreWhitespace: nextWhitespace, patternsInput: nextPatterns })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  async function handleSharePreview() {
+    const latestVerNumber =
+      versions.length > 0 ? Math.max(...versions.map((v) => v.version_number)) : 1;
+    const shareUrl = buildReadOnlyShareUrl(window.location.origin, {
+      fileId: file.id,
+      title: file.title,
+      version: latestVerNumber,
+      summary: latestAiChange?.ai_status === 'completed' ? (latestAiChange.ai_summary ?? undefined) : undefined
+    });
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2000);
+    } catch {
+      setActionError('Could not copy share link to clipboard.');
+    }
+  }
+
   const statusPillClass =
     file.status === 'active'
       ? 'bento-status-pill'
@@ -532,6 +601,22 @@ export function FileWorkspace({
                 <span>Upload new version</span>
               </button>
             )}
+
+            <button
+              type="button"
+              className="dw-btn dw-btn-secondary dw-btn-sm"
+              onClick={() => {
+                void handleSharePreview();
+              }}
+              title="Copy read-only share preview link"
+            >
+              {shareCopied ? (
+                <Check size={14} aria-hidden="true" />
+              ) : (
+                <Share2 size={14} aria-hidden="true" />
+              )}
+              <span>{shareCopied ? 'Copied!' : 'Share'}</span>
+            </button>
 
             {file.source_url && (
               <a
@@ -741,6 +826,54 @@ export function FileWorkspace({
 
       {subTab === 'changes' && (
         <div className="dw-timeline">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={hasActiveIgnoreRules ? 'dw-btn dw-btn-primary dw-btn-sm' : 'dw-btn dw-btn-secondary dw-btn-sm'}
+              onClick={() => setShowFilterBar((prev) => !prev)}
+              aria-expanded={showFilterBar}
+            >
+              <Filter size={13} aria-hidden="true" />
+              <span>
+                {hasActiveIgnoreRules
+                  ? `Filters active${activeIgnoreRules.ignoreWhitespace ? ' · ws' : ''}${activeIgnoreRules.patterns.length > 0 ? ` · ${activeIgnoreRules.patterns.length}` : ''}`
+                  : 'Filter diffs'}
+              </span>
+            </button>
+            {hasActiveIgnoreRules && (
+              <button
+                type="button"
+                className="dw-btn dw-btn-ghost dw-btn-sm"
+                onClick={() => persistIgnorePrefs(false, '')}
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+
+          {showFilterBar && (
+            <div
+              className="dw-card"
+              style={{ padding: '0.65rem 0.85rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+            >
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.85rem', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={ignoreWhitespace}
+                  onChange={(e) => persistIgnorePrefs(e.target.checked, ignorePatternsInput)}
+                />
+                <span>Ignore whitespace-only edits</span>
+              </label>
+              <input
+                type="text"
+                className="dw-input"
+                placeholder="Hide words or /regex/ separated by commas (e.g. Draft, /v\d+/)"
+                value={ignorePatternsInput}
+                onChange={(e) => persistIgnorePrefs(ignoreWhitespace, e.target.value)}
+                aria-label="Diff ignore patterns"
+              />
+            </div>
+          )}
           {metaLoading && changes.length === 0 ? (
             <div className="dw-card dw-empty-box">
               <Loader2 size={20} className="spin" aria-hidden="true" />
@@ -826,6 +959,7 @@ export function FileWorkspace({
                     inlineDiffJson={entry.diff_json}
                     diffStoragePath={entry.diff_storage_path}
                     defaultExpanded={idx === 0 && entry.change_type !== 'initial'}
+                    ignoreRules={hasActiveIgnoreRules ? activeIgnoreRules : undefined}
                     title={diffTitle}
                     leftLabel={
                       fromVersion
@@ -969,6 +1103,7 @@ export function FileWorkspace({
                     inlineDiffJson={compareResult.result.payload as unknown as Record<string, unknown>}
                     diffStoragePath={null}
                     defaultExpanded
+                    ignoreRules={hasActiveIgnoreRules ? activeIgnoreRules : undefined}
                     title={`Comparison Diff — v${compareResult.toVer} vs v${compareResult.fromVer}`}
                     leftLabel={`Version #${compareResult.fromVer}`}
                     rightLabel={`Version #${compareResult.toVer}`}

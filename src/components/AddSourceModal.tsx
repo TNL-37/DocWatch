@@ -34,6 +34,7 @@ export type ModalMode = 'link' | 'drive' | 'upload';
 interface AddSourceModalProps {
   userId: string;
   googleConnected: boolean;
+  isFileScopeOnly?: boolean;
   initialMode: ModalMode;
   updateTargetFile?: TrackedFile | null;
   onClose: () => void;
@@ -47,6 +48,7 @@ interface AddSourceModalProps {
 export function AddSourceModal({
   userId,
   googleConnected,
+  isFileScopeOnly = false,
   initialMode,
   updateTargetFile = null,
   onClose,
@@ -428,7 +430,9 @@ export function AddSourceModal({
                   autoFocus
                 />
                 <p className="dw-helper-text">
-                  Works for private files accessible to your connected Google account and for public links shared as &ldquo;Anyone with the link can view&rdquo;.
+                  {isFileScopeOnly
+                    ? 'Works directly for links shared as "Anyone with the link can view". For private Google Drive files, select them once with Open Google Picker in the Drive tab.'
+                    : 'Works for private files accessible to your connected Google account and for public links shared as "Anyone with the link can view".'}
                 </p>
               </div>
 
@@ -462,13 +466,27 @@ export function AddSourceModal({
                 </div>
               ) : (
                 <>
-                  <div className="dw-scope-row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                    <span className="dw-helper-text" style={{ margin: 0 }}>
-                      Use Google Picker for selective access (recommended with <code>drive.file</code>).
-                    </span>
+                  <div
+                    className={isFileScopeOnly ? 'dw-card' : 'dw-scope-row'}
+                    style={
+                      isFileScopeOnly
+                        ? { padding: '0.85rem 1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem' }
+                        : { justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }
+                    }
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', maxWidth: '380px' }}>
+                      {isFileScopeOnly && (
+                        <strong style={{ fontSize: '0.9rem' }}>Select files securely with Google Picker</strong>
+                      )}
+                      <span className="dw-helper-text" style={{ margin: 0 }}>
+                        {isFileScopeOnly
+                          ? 'DocWatch only gets persistent read access to the exact Google Docs, Sheets, PDFs, Word, or Excel files you pick here.'
+                          : 'Use Google Picker for selective access (works with both drive.file and Shared Drives).'}
+                      </span>
+                    </div>
                     <button
                       type="button"
-                      className="dw-btn dw-btn-primary dw-btn-sm"
+                      className={isFileScopeOnly ? 'dw-btn dw-btn-primary' : 'dw-btn dw-btn-primary dw-btn-sm'}
                       disabled={pickerBusy || Boolean(trackingDriveId)}
                       onClick={() => {
                         void handleOpenGooglePicker();
@@ -482,6 +500,11 @@ export function AddSourceModal({
                       <span>{pickerBusy ? 'Opening Picker...' : 'Open Google Picker'}</span>
                     </button>
                   </div>
+                  {isFileScopeOnly && (
+                    <span className="dw-helper-text" style={{ margin: 0 }}>
+                      The list below shows Drive files already granted to DocWatch.
+                    </span>
+                  )}
 
                   <div className="dw-scope-row">
                     <div className="dw-search-box" style={{ maxWidth: 'none' }}>
