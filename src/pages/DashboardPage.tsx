@@ -37,6 +37,7 @@ import {
 } from '../lib/filesApi';
 import { accessModeLabel, sourceTypeLabel } from '../lib/format';
 import { supabase } from '../lib/supabase';
+import { decodeReadOnlyShareToken } from '../lib/shareLink';
 import { formatIST } from '../lib/time';
 import {
   deleteWatchAlert,
@@ -846,6 +847,33 @@ export function DashboardPage() {
                 <span>{accountNotice}</span>
               </div>
             )}
+
+            {(() => {
+              const shareToken = searchParams.get('share');
+              const shared = shareToken ? decodeReadOnlyShareToken(shareToken) : null;
+              if (!shared) return null;
+              return (
+                <div className="dw-notice dw-notice-info" role="status" style={{ marginTop: 0 }}>
+                  <FileText size={16} aria-hidden="true" />
+                  <span style={{ flex: 1 }}>
+                    Shared snapshot preview: <strong>{shared.title}</strong> (v{shared.version})
+                    {shared.summary ? ` — ${shared.summary}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    className="dw-btn dw-btn-ghost dw-btn-icon"
+                    onClick={() => {
+                      const next = new URLSearchParams(searchParams);
+                      next.delete('share');
+                      setSearchParams(next, { replace: true });
+                    }}
+                    aria-label="Dismiss shared preview"
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })()}
 
             {toastNotice && (
               <div className="dw-notice dw-notice-success" role="status" style={{ marginTop: 0 }}>
