@@ -1,5 +1,5 @@
 import { createPkceChallenge, encryptSecret, randomBase64Url, sha256Hex } from '../_shared/crypto.ts';
-import { getGoogleOAuthConfig, GOOGLE_SCOPES } from '../_shared/googleOAuth.ts';
+import { getGoogleOAuthConfig, getGoogleScopes } from '../_shared/googleOAuth.ts';
 import {
   buildCorsHeaders,
   createAdminClient,
@@ -73,7 +73,7 @@ export async function handler(req: Request): Promise<Response> {
       client_id: clientId,
       redirect_uri: redirectUri,
       response_type: 'code',
-      scope: GOOGLE_SCOPES.join(' '),
+      scope: getGoogleScopes().join(' '),
       access_type: 'offline',
       include_granted_scopes: 'true',
       prompt: 'consent select_account',

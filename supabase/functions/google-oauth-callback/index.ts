@@ -1,5 +1,5 @@
 import { decryptSecret, encryptSecret, sha256Hex } from '../_shared/crypto.ts';
-import { DRIVE_READONLY_SCOPE, getGoogleOAuthConfig } from '../_shared/googleOAuth.ts';
+import { getGoogleOAuthConfig, hasAnyDriveScope } from '../_shared/googleOAuth.ts';
 import {
   createAdminClient,
   getDefaultReturnUrl,
@@ -123,7 +123,7 @@ Deno.serve(async (req: Request) => {
       .split(/\s+/)
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
-    const hasDriveReadonly = grantedScopes.includes(DRIVE_READONLY_SCOPE);
+    const hasDriveReadonly = hasAnyDriveScope(grantedScopes);
 
     const userInfoRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: { Authorization: `Bearer ${tokenData.access_token}` }

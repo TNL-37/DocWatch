@@ -1,6 +1,29 @@
 import { getSupabaseUrl } from './http.ts';
 
 export const DRIVE_READONLY_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+export type GoogleDriveScopeMode = 'readonly' | 'file';
+
+export function getGoogleDriveScopeMode(): GoogleDriveScopeMode {
+  const raw = (Deno.env.get('GOOGLE_DRIVE_SCOPE_MODE') ?? '').trim().toLowerCase();
+  if (raw === 'file' || raw === 'drive.file') {
+    return 'file';
+  }
+  return 'readonly';
+}
+
+export function getRequestedDriveScope(mode: GoogleDriveScopeMode = getGoogleDriveScopeMode()): string {
+  return mode === 'file' ? DRIVE_FILE_SCOPE : DRIVE_READONLY_SCOPE;
+}
+
+export function getGoogleScopes(mode: GoogleDriveScopeMode = getGoogleDriveScopeMode()): string[] {
+  return ['openid', 'email', 'profile', getRequestedDriveScope(mode)];
+}
+
+export function hasAnyDriveScope(grantedScopes: string[]): boolean {
+  return grantedScopes.includes(DRIVE_READONLY_SCOPE) || grantedScopes.includes(DRIVE_FILE_SCOPE);
+}
 
 export const GOOGLE_SCOPES = ['openid', 'email', 'profile', DRIVE_READONLY_SCOPE];
 
