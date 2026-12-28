@@ -29,6 +29,7 @@ import {
   sourceTypeLabel,
   versionOriginLabel
 } from '../lib/format';
+import { compareSnapshots, type SnapshotCompareResult } from '../lib/snapshotCompare';
 import { supabase } from '../lib/supabase';
 import { formatIST } from '../lib/time';
 import { listWatchRules, syncFileNow } from '../lib/watchApi';
@@ -168,6 +169,11 @@ export function FileWorkspace({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [downloadingPath, setDownloadingPath] = useState<string | null>(null);
+  const [compareFromId, setCompareFromId] = useState<string>('');
+  const [compareToId, setCompareToId] = useState<string>('');
+  const [comparingVersions, setComparingVersions] = useState(false);
+  const [compareError, setCompareError] = useState<string | null>(null);
+  const [compareResult, setCompareResult] = useState<{ fromVer: number; toVer: number; result: SnapshotCompareResult } | null>(null);
 
   const handleWatchCountChange = useCallback((count: number) => {
     setActiveWatchCount(count);
@@ -310,6 +316,37 @@ export function FileWorkspace({
       setActionError(err instanceof Error ? err.message : 'Could not check this file.');
     } finally {
       setSyncingNow(false);
+    }
+  }
+
+  async function handleCompareVersions() {
+    const fromVer = versions.find((v) => v.id === compareFromId) ?? versions[versions.length - 1];
+    const toVer = versions.find((v) => v.id === compareToId) ?? versions[0];
+    if (!fromVer?.snapshot_storage_path || !toVer?.snapshot_storage_path) {
+      setCompareError('Select two versions with saved snapshots to compare.');
+      return;
+    }
+    if (fromVer.id === toVer.id) {
+      setCompareError('Choose two different versions to compare.');
+      return;
+    }
+    setComparingVersions(true);
+    setCompareError(null);
+    try {
+      const [baseSnap, targetSnap] = await Promise.all([
+        loadSnapshot(fromVer.snapshot_storage_path),
+        loadSnapshot(toVer.snapshot_storage_path)
+      ]);
+      const result = compareSnapshots(baseSnap, targetSnap);
+      setCompareResult({
+        fromVer: fromVer.version_number,
+        toVer: toVer.version_number,
+        result
+      });
+    } catch (err) {
+      setCompareError(err instanceof Error ? err.message : 'Could not compare selected versions.');
+    } finally {
+      setComparingVersions(false);
     }
   }
 
@@ -875,6 +912,72 @@ export function FileWorkspace({
 
       {subTab === 'versions' && (
         <div className="dw-timeline">
+          {versions.length >= 2 && (
+            <article className="dw-activity-card" aria-label="Compare any two versions">
+              <div className="dw-timeline-top">
+                <div className="dw-activity-heading">
+                  <span className="dw-version-title">Compare versions</span>
+                </div>
+              </div>
+              <div className="dw-hub-actions" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+                <select
+                  className="dw-select"
+                  aria-label="Base version"
+                  value={compareFromId || (versions[versions.length - 1]?.id ?? '')}
+                  onChange={(e) => setCompareFromId(e.target.value)}
+                >
+                  {versions.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      Base: v{v.version_number}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="dw-select"
+                  aria-label="Target version"
+                  value={compareToId || (versions[0]?.id ?? '')}
+                  onChange={(e) => setCompareToId(e.target.value)}
+                >
+                  {versions.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      Target: v{v.version_number}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="dw-btn dw-btn-primary dw-btn-sm"
+                  disabled={comparingVersions}
+                  onClick={() => {
+                    void handleCompareVersions();
+                  }}
+                >
+                  {comparingVersions ? <Loader2 size={14} className="spin" aria-hidden="true" /> : null}
+                  <span>{comparingVersions ? 'Comparing...' : 'Compare'}</span>
+                </button>
+              </div>
+              {compareError && (
+                <div className="dw-notice dw-notice-error" role="alert" style={{ marginTop: '0.5rem' }}>
+                  <AlertCircle size={15} aria-hidden="true" />
+                  <span>{compareError}</span>
+                </div>
+              )}
+              {compareResult && (
+                <div style={{ marginTop: '0.65rem' }}>
+                  <DiffDetailView
+                    changeId={`compare-${compareResult.fromVer}-${compareResult.toVer}`}
+                    inlineDiffJson={compareResult.result.payload as unknown as Record<string, unknown>}
+                    diffStoragePath={null}
+                    defaultExpanded
+                    title={`Comparison Diff — v${compareResult.toVer} vs v${compareResult.fromVer}`}
+                    leftLabel={`Version #${compareResult.fromVer}`}
+                    rightLabel={`Version #${compareResult.toVer}`}
+                    statsSummary={`+${compareResult.result.addedCount} added · -${compareResult.result.removedCount} removed · ${compareResult.result.editedCount} edited${compareResult.result.formulaChangedCount > 0 ? ` · ${compareResult.result.formulaChangedCount} formulas` : ''}`}
+                  />
+                </div>
+              )}
+            </article>
+          )}
           {metaLoading && versions.length === 0 ? (
             <div className="dw-card dw-empty-box">
               <Loader2 size={20} className="spin" aria-hidden="true" />
