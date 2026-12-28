@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { parseUploadedFile } from '../lib/fileParser';
 import { addGoogleLink, browseDriveFiles, commitUploadedFile } from '../lib/filesApi';
+import { openGoogleDrivePicker } from '../lib/googlePicker';
 import {
   detectUploadFileType,
   formatBytes,
@@ -68,6 +69,7 @@ export function AddSourceModal({
   const [driveLoading, setDriveLoading] = useState(false);
   const [driveError, setDriveError] = useState<string | null>(null);
   const [trackingDriveId, setTrackingDriveId] = useState<string | null>(null);
+  const [pickerBusy, setPickerBusy] = useState(false);
 
   // Upload tab state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -191,6 +193,28 @@ export function AddSourceModal({
     } catch (err) {
       setDriveError(err instanceof Error ? err.message : 'Could not track this Drive file.');
       setTrackingDriveId(null);
+    }
+  }
+
+  async function handleOpenGooglePicker() {
+    setPickerBusy(true);
+    setDriveError(null);
+    try {
+      const picked = await openGoogleDrivePicker();
+      if (!picked) {
+        setPickerBusy(false);
+        return;
+      }
+      const res = await addGoogleLink(picked.id);
+      onComplete({
+        file: res.file,
+        notice: res.alreadyTracked
+          ? `"${res.file.title}" is already tracked — opened its tab.`
+          : `Started tracking "${res.file.title}" from Google Drive.`
+      });
+    } catch (err) {
+      setDriveError(err instanceof Error ? err.message : 'Could not open Google Picker.');
+      setPickerBusy(false);
     }
   }
 
@@ -438,6 +462,27 @@ export function AddSourceModal({
                 </div>
               ) : (
                 <>
+                  <div className="dw-scope-row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <span className="dw-helper-text" style={{ margin: 0 }}>
+                      Use Google Picker for selective access (recommended with <code>drive.file</code>).
+                    </span>
+                    <button
+                      type="button"
+                      className="dw-btn dw-btn-primary dw-btn-sm"
+                      disabled={pickerBusy || Boolean(trackingDriveId)}
+                      onClick={() => {
+                        void handleOpenGooglePicker();
+                      }}
+                    >
+                      {pickerBusy ? (
+                        <Loader2 size={14} className="spin" aria-hidden="true" />
+                      ) : (
+                        <FolderOpen size={14} aria-hidden="true" />
+                      )}
+                      <span>{pickerBusy ? 'Opening Picker...' : 'Open Google Picker'}</span>
+                    </button>
+                  </div>
+
                   <div className="dw-scope-row">
                     <div className="dw-search-box" style={{ maxWidth: 'none' }}>
                       <Search size={14} className="dw-search-icon" aria-hidden="true" />
