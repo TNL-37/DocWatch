@@ -212,3 +212,7 @@ Set user-managed secrets in **Supabase Dashboard -> Edge Functions -> Secrets** 
 - Redesigned the UI into a clean 2-pane workspace with plain-English wording, persistent Light/Dark mode, high-contrast diffs, and 20-second foreground auto-checking.
 - Filtered unchanged `tracked_files` Realtime updates in `DashboardPage.tsx` with debounced silent reloads to prevent UI flickers during 20-second auto-checks (`f52afaf`).
 - Added a fast-skip check in `syncCore.ts` comparing Drive `modifiedTime` and `headRevisionId` to avoid re-downloading and re-parsing unchanged `.docx`, `.xlsx`, and `.pdf` files on polls (`e3b44a2`).
+
+## Architecture & Design Docs
+
+See [docs/DESIGN.md](docs/DESIGN.md) for the full architecture overview, migrations ( 001– 005), Edge Functions, security/OAuth posture, cost/abuse controls, and observability notes.
