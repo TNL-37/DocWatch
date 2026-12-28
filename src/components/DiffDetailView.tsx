@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AlertCircle, ChevronDown, ChevronUp, Download, Loader2 } from 'lucide-react';
+import { filterDiffPayload, type IgnoreRuleConfig } from '../lib/ignoreRules';
 import { fetchFullDiff } from '../lib/watchApi';
 import '../styles/phase3.css';
 import { parseDiffPayload, type DiffPayload } from '../types/watch';
@@ -17,6 +18,7 @@ interface DiffDetailViewProps {
   statsSummary?: string;
   onDownloadOriginal?: () => void;
   downloadingOriginal?: boolean;
+  ignoreRules?: IgnoreRuleConfig;
 }
 
 export function DiffDetailView({
@@ -29,7 +31,8 @@ export function DiffDetailView({
   rightLabel = 'Updated',
   statsSummary,
   onDownloadOriginal,
-  downloadingOriginal = false
+  downloadingOriginal = false,
+  ignoreRules
 }: DiffDetailViewProps) {
   const initialPayload = parseDiffPayload(inlineDiffJson);
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -38,7 +41,9 @@ export function DiffDetailView({
   const [loadingFull, setLoadingFull] = useState(false);
   const [fullError, setFullError] = useState<string | null>(null);
 
-  const activePayload = fullPayload ?? initialPayload;
+  const rawPayload = fullPayload ?? initialPayload;
+  const filtered = rawPayload && ignoreRules ? filterDiffPayload(rawPayload, ignoreRules) : null;
+  const activePayload = filtered ? filtered.payload : rawPayload;
   if (!activePayload) {
     return null;
   }
