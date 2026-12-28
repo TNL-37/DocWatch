@@ -1,3 +1,4 @@
+import { buildOfficeVisualMeta, buildPdfVisualMeta, type OfficeZipAssetEntry, type SnapshotVisualMeta } from './visualMeta';
 import { XMLParser } from 'fast-xml-parser';
 import { gunzipSync, gzipSync, strFromU8, strToU8, unzipSync } from 'fflate';
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -127,7 +128,7 @@ function readXmlText(node: unknown): string {
 function buildTextSnapshot(
   title: string,
   blocks: TextBlock[],
-  extras?: { note?: string; pageCount?: number; isScannedPdf?: boolean }
+  extras?: { note?: string; pageCount?: number; isScannedPdf?: boolean; visual?: SnapshotVisualMeta }
 ): TextSnapshot {
   const cleaned = blocks
     .map((block, idx) => ({
@@ -157,6 +158,9 @@ function buildTextSnapshot(
   }
   if (extras?.isScannedPdf) {
     out.isScannedPdf = true;
+  }
+  if (extras?.visual) {
+    out.visual = extras.visual;
   }
   return out;
 }
@@ -558,6 +562,57 @@ function walkDocxBody(
   }
 }
 
+function inspectClientZipVisuals(
+  bytes: Uint8Array,
+  prefix: 'word' | 'xl'
+): { assets: OfficeZipAssetEntry[]; stylesXml?: string; sheetXmls: string[] } {
+  const metaMap = new Map<string, OfficeZipAssetEntry>();
+  let totalAssetBytes = 0;
+  let stylesXml: string | undefined;
+  const sheetXmls: string[] = [];
+  try {
+    const raw = unzipSync(bytes, {
+      filter(file) {
+        const norm = file.name.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+        const isMedia = norm.startsWith(`${prefix}/media/`);
+        const isChart = norm.startsWith(`${prefix}/charts/`) && norm.endsWith('.xml');
+        const isDrawing = norm.startsWith(`${prefix}/drawings/`) && norm.endsWith('.xml');
+        const isStyles = norm === `${prefix}/styles.xml`;
+        const isSheet = prefix === 'xl' && norm.startsWith('xl/worksheets/') && norm.endsWith('.xml');
+        if (isMedia || isChart || isDrawing) {
+          metaMap.set(norm, { path: norm, size: file.originalSize });
+          if (file.originalSize <= 512 * 1024 && totalAssetBytes + file.originalSize <= 4 * 1024 * 1024) {
+            totalAssetBytes += file.originalSize;
+            return true;
+          }
+          return false;
+        }
+        if (isStyles && file.originalSize <= 1024 * 1024) {
+          return true;
+        }
+        if (isSheet && sheetXmls.length < 10 && file.originalSize <= 250 * 1024) {
+          return true;
+        }
+        return false;
+      }
+    });
+    for (const [name, data] of Object.entries(raw)) {
+      const norm = name.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+      const existing = metaMap.get(norm);
+      if (existing) {
+        existing.bytes = data;
+      } else if (norm === `${prefix}/styles.xml`) {
+        stylesXml = strFromU8(data);
+      } else if (prefix === 'xl' && norm.startsWith('xl/worksheets/') && norm.endsWith('.xml')) {
+        sheetXmls.push(strFromU8(data));
+      }
+    }
+  } catch {
+    // Non-fatal: proceed without visual metadata if zip inspection fails
+  }
+  return { assets: Array.from(metaMap.values()), stylesXml, sheetXmls };
+}
+
 export function parseDocxBuffer(bytes: Uint8Array, title: string): TextSnapshot {
   const entries = unzipSync(bytes, {
     filter(file) {
@@ -611,7 +666,14 @@ export function parseDocxBuffer(bytes: Uint8Array, title: string): TextSnapshot 
     }
   }
 
-  return buildTextSnapshot(title, blocks);
+  const visAssets = inspectClientZipVisuals(bytes, 'word');
+  const visual = buildOfficeVisualMeta({
+    kind: 'docx',
+    assets: visAssets.assets,
+    stylesXml: stylesBytes ? strFromU8(stylesBytes) : visAssets.stylesXml,
+    docXml
+  });
+  return buildTextSnapshot(title, blocks, { visual });
 }
 
 function readSharedStringItem(si: unknown): string {
@@ -933,6 +995,16 @@ export function parseXlsxBuffer(bytes: Uint8Array, title: string): SpreadsheetSn
     out.truncated = true;
     out.truncationNote = `Large workbook capped at ${MAX_SHEET_ROWS.toLocaleString()} rows / ${MAX_SHEET_COLS} columns per sheet (${MAX_SHEET_CELLS.toLocaleString()} cells total).`;
   }
+  const visAssets = inspectClientZipVisuals(bytes, 'xl');
+  const visual = buildOfficeVisualMeta({
+    kind: 'xlsx',
+    assets: visAssets.assets,
+    stylesXml: visAssets.stylesXml,
+    sheetXmls: visAssets.sheetXmls
+  });
+  if (visual) {
+    out.visual = visual;
+  }
   return out;
 }
 
@@ -1046,7 +1118,8 @@ export async function parsePdfBuffer(bytes: Uint8Array, title: string): Promise<
     return buildTextSnapshot(title, blocks, {
       pageCount: totalPages,
       isScannedPdf,
-      note
+      note,
+      visual: buildPdfVisualMeta(bytes)
     });
   } finally {
     await loadingTask.destroy();

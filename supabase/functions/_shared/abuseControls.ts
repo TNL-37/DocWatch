@@ -123,7 +123,15 @@ export function isTrivialChangeForAi(
     return { trivial: true, reason: 'Initial snapshot saved; AI summary skipped.' };
   }
 
-  if (change.diff_stats?.structureChanged === true || change.change_type === 'structure') {
+  if (change.diff_stats?.visualBaseline === true && change.diff_stats?.visualChanged !== true) {
+    return { trivial: true, reason: 'Visual tracking baseline saved; AI summary skipped.' };
+  }
+
+  if (
+    change.diff_stats?.structureChanged === true ||
+    change.diff_stats?.visualChanged === true ||
+    change.change_type === 'structure'
+  ) {
     return { trivial: false };
   }
 
@@ -133,6 +141,10 @@ export function isTrivialChangeForAi(
   }
 
   const kind = diff.kind;
+  const visualChanges = Array.isArray(diff.visualChanges) ? diff.visualChanges : [];
+  if (visualChanges.length > 0) {
+    return { trivial: false };
+  }
   const entries = Array.isArray(diff.entries) ? diff.entries : [];
 
   if (kind === 'text') {

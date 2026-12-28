@@ -98,6 +98,9 @@ function describeChangeType(changeType: string, stats: Record<string, unknown>):
   if (changeType === 'formula_changed') {
     return 'Formula changed';
   }
+  if (stats.visualChanged === true && (typeof stats.totalChanges !== 'number' || stats.totalChanges === 0)) {
+    return 'Visual / media updated';
+  }
   if (changeType === 'mixed') {
     if (typeof stats.totalChanges === 'number' && stats.totalChanges > 0) {
       return `${stats.totalChanges} edit${stats.totalChanges === 1 ? '' : 's'} made`;
@@ -122,6 +125,11 @@ function formatStatsLine(stats: Record<string, unknown>, changeType: string): st
   if (typeof stats.formulaChangedCount === 'number' && stats.formulaChangedCount > 0) {
     parts.push(
       `${stats.formulaChangedCount} formula${stats.formulaChangedCount === 1 ? '' : 's'} updated`
+    );
+  }
+  if (typeof stats.visualChangeCount === 'number' && stats.visualChangeCount > 0) {
+    parts.push(
+      `${stats.visualChangeCount} visual/media update${stats.visualChangeCount === 1 ? '' : 's'}`
     );
   }
   if (typeof stats.rawBytes === 'number' && stats.rawBytes > 0) {
@@ -1107,7 +1115,7 @@ export function FileWorkspace({
                     title={`Comparison Diff — v${compareResult.toVer} vs v${compareResult.fromVer}`}
                     leftLabel={`Version #${compareResult.fromVer}`}
                     rightLabel={`Version #${compareResult.toVer}`}
-                    statsSummary={`+${compareResult.result.addedCount} added · -${compareResult.result.removedCount} removed · ${compareResult.result.editedCount} edited${compareResult.result.formulaChangedCount > 0 ? ` · ${compareResult.result.formulaChangedCount} formulas` : ''}`}
+                    statsSummary={`+${compareResult.result.addedCount} added · -${compareResult.result.removedCount} removed · ${compareResult.result.editedCount} edited${compareResult.result.formulaChangedCount > 0 ? ` · ${compareResult.result.formulaChangedCount} formulas` : ''}${(compareResult.result.visualChangeCount ?? 0) > 0 ? ` · ${compareResult.result.visualChangeCount} visual/media` : ''}`}
                   />
                 </div>
               )}

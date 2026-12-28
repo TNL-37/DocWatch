@@ -1,3 +1,6 @@
+import type { SnapshotVisualMeta } from '../lib/visualMeta';
+export type { SnapshotVisualMeta };
+
 export type TextBlockType = 'heading' | 'paragraph' | 'list_item' | 'table_row' | 'page';
 
 export interface TextBlock {
@@ -17,6 +20,7 @@ export interface TextSnapshot {
   pageCount?: number;
   isScannedPdf?: boolean;
   note?: string;
+  visual?: SnapshotVisualMeta;
 }
 
 export interface SheetCell {
@@ -46,6 +50,7 @@ export interface SpreadsheetSnapshot {
   sheets: SheetTab[];
   truncated?: boolean;
   truncationNote?: string;
+  visual?: SnapshotVisualMeta;
 }
 
 export type FileSnapshot = TextSnapshot | SpreadsheetSnapshot;

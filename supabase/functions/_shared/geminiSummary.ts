@@ -42,6 +42,7 @@ function buildPrompt(
     'Write a concise, plain-English summary (1 to 3 sentences, max 45 words) of what changed across the grouped edits below.',
     'Rules:',
     '- Be concrete: mention specific sections, cells, rows, numbers, or wording added/removed/edited when visible.',
+    '- If visualChanges or visual stats are present, also describe added, removed, or replaced images, charts, drawings, or formatting/styling updates.',
     '- Do not use markdown formatting, bullet points, or lead-ins like "Summary:" or "The document was updated."',
     '- If multiple edits happened in the same window, merge them into one cohesive summary.',
     '',

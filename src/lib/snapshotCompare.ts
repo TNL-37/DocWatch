@@ -1,4 +1,5 @@
 import { columnIndexToLetter } from './format';
+import { diffVisualMeta } from './visualMeta';
 import type { FileSnapshot, SheetCell, SpreadsheetSnapshot, TextSnapshot } from '../types/snapshot';
 import type { DiffPayload, SheetDiffEntry, TextDiffEntry } from '../types/watch';
 
@@ -8,6 +9,7 @@ export interface SnapshotCompareResult {
   removedCount: number;
   editedCount: number;
   formulaChangedCount: number;
+  visualChangeCount?: number;
 }
 
 function compareTextSnapshots(base: TextSnapshot, target: TextSnapshot): SnapshotCompareResult {
@@ -184,12 +186,33 @@ function compareSpreadsheetSnapshots(
   };
 }
 
+function applyVisualDiff(
+  res: SnapshotCompareResult,
+  base: FileSnapshot,
+  target: FileSnapshot
+): SnapshotCompareResult {
+  const vd = diffVisualMeta(base.visual, target.visual);
+  if (!vd.hasVisualChange) {
+    return res;
+  }
+  const payloadWithVisual = {
+    ...res.payload,
+    visualChanges: vd.changes,
+    note: res.payload.totalEntries === 0 ? vd.changes.join(' · ') : res.payload.note
+  } as DiffPayload;
+  return {
+    ...res,
+    payload: payloadWithVisual,
+    visualChangeCount: vd.changes.length
+  };
+}
+
 export function compareSnapshots(base: FileSnapshot, target: FileSnapshot): SnapshotCompareResult {
   if (base.kind === 'text' && target.kind === 'text') {
-    return compareTextSnapshots(base, target);
+    return applyVisualDiff(compareTextSnapshots(base, target), base, target);
   }
   if (base.kind === 'spreadsheet' && target.kind === 'spreadsheet') {
-    return compareSpreadsheetSnapshots(base, target);
+    return applyVisualDiff(compareSpreadsheetSnapshots(base, target), base, target);
   }
   return {
     payload: {

@@ -69,6 +69,7 @@ export interface TextDiffPayload {
   truncated: boolean;
   totalEntries: number;
   note?: string;
+  visualChanges?: string[];
 }
 
 export interface SpreadsheetDiffPayload {
@@ -79,6 +80,7 @@ export interface SpreadsheetDiffPayload {
   truncated: boolean;
   totalEntries: number;
   note?: string;
+  visualChanges?: string[];
 }
 
 export type DiffPayload = TextDiffPayload | SpreadsheetDiffPayload;

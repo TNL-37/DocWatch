@@ -1,3 +1,4 @@
+import { buildOfficeVisualMeta, buildPdfVisualMeta, type OfficeZipAssetEntry } from './visualMeta.ts';
 import { XMLParser } from 'npm:fast-xml-parser@5.12.2';
 import { strFromU8, unzipSync } from 'npm:fflate@0.8.4';
 import { extractText, getDocumentProxy } from 'npm:unpdf@3.1.0';
@@ -357,6 +358,57 @@ function walkDocxBlocks(children: OrderedNode[], blocks: TextBlock[]): void {
   }
 }
 
+function unzipOfficeVisualAssets(
+  bytes: Uint8Array,
+  prefix: 'word' | 'xl'
+): { assets: OfficeZipAssetEntry[]; stylesXml?: string; sheetXmls: string[] } {
+  const metaMap = new Map<string, OfficeZipAssetEntry>();
+  let totalAssetBytes = 0;
+  let stylesXml: string | undefined;
+  const sheetXmls: string[] = [];
+  try {
+    const raw = unzipSync(bytes, {
+      filter(file) {
+        const norm = normalizeZipPath(file.name).toLowerCase();
+        const isMedia = norm.startsWith(`${prefix}/media/`);
+        const isChart = norm.startsWith(`${prefix}/charts/`) && norm.endsWith('.xml');
+        const isDrawing = norm.startsWith(`${prefix}/drawings/`) && norm.endsWith('.xml');
+        const isStyles = norm === `${prefix}/styles.xml`;
+        const isSheet = prefix === 'xl' && norm.startsWith('xl/worksheets/') && norm.endsWith('.xml');
+        if (isMedia || isChart || isDrawing) {
+          metaMap.set(norm, { path: norm, size: file.originalSize });
+          if (file.originalSize <= 512 * 1024 && totalAssetBytes + file.originalSize <= 4 * 1024 * 1024) {
+            totalAssetBytes += file.originalSize;
+            return true;
+          }
+          return false;
+        }
+        if (isStyles && file.originalSize <= 1024 * 1024) {
+          return true;
+        }
+        if (isSheet && sheetXmls.length < 10 && file.originalSize <= 250 * 1024) {
+          return true;
+        }
+        return false;
+      }
+    });
+    for (const [name, data] of Object.entries(raw)) {
+      const norm = normalizeZipPath(name).toLowerCase();
+      const existing = metaMap.get(norm);
+      if (existing) {
+        existing.bytes = data;
+      } else if (norm === `${prefix}/styles.xml`) {
+        stylesXml = strFromU8(data);
+      } else if (prefix === 'xl' && norm.startsWith('xl/worksheets/') && norm.endsWith('.xml')) {
+        sheetXmls.push(strFromU8(data));
+      }
+    }
+  } catch {
+    // Non-fatal: text/spreadsheet parsing proceeds without visual metadata
+  }
+  return { assets: Array.from(metaMap.values()), stylesXml, sheetXmls };
+}
+
 export function parseDocxSnapshot(bytes: Uint8Array, title: string): FileSnapshot {
   const entries = unzipSelected(bytes, (p) => p === 'word/document.xml');
   const docBytes = entries.get('word/document.xml');
@@ -381,7 +433,14 @@ export function parseDocxSnapshot(bytes: Uint8Array, title: string): FileSnapsho
 
   const blocks: TextBlock[] = [];
   walkDocxBlocks(nodeChildren(bodyNode, bodyTag), blocks);
-  return buildTextSnapshot(title, blocks);
+  const vis = unzipOfficeVisualAssets(bytes, 'word');
+  const visual = buildOfficeVisualMeta({
+    kind: 'docx',
+    assets: vis.assets,
+    stylesXml: vis.stylesXml,
+    docXml: xml
+  });
+  return buildTextSnapshot(title, blocks, { visual });
 }
 
 // --- XLSX Parser ---
@@ -652,6 +711,16 @@ export function parseXlsxSnapshot(bytes: Uint8Array, title: string): FileSnapsho
     snapshot.truncationNote =
       'Large workbook capped at 3,000 rows / 50 columns per tab (60,000 non-empty cells total).';
   }
+  const vis = unzipOfficeVisualAssets(bytes, 'xl');
+  const visual = buildOfficeVisualMeta({
+    kind: 'xlsx',
+    assets: vis.assets,
+    stylesXml: vis.stylesXml,
+    sheetXmls: vis.sheetXmls
+  });
+  if (visual) {
+    snapshot.visual = visual;
+  }
   return snapshot;
 }
 
@@ -703,6 +772,7 @@ export async function parsePdfSnapshot(bytes: Uint8Array, title: string): Promis
       });
     }
 
+    const pdfVisual = buildPdfVisualMeta(bytes);
     if (blocks.length === 0) {
       return buildTextSnapshot(
         title,
@@ -716,7 +786,8 @@ export async function parsePdfSnapshot(bytes: Uint8Array, title: string): Promis
         {
           pageCount: total,
           isScannedPdf: true,
-          note: 'No selectable text layer detected in this PDF; tracking file metadata updates instead.'
+          note: 'No selectable text layer detected in this PDF; tracking visual/file-hash updates instead.',
+          visual: pdfVisual
         }
       );
     }
@@ -727,7 +798,8 @@ export async function parsePdfSnapshot(bytes: Uint8Array, title: string): Promis
 
     return buildTextSnapshot(title, blocks, {
       pageCount: total,
-      note
+      note,
+      visual: pdfVisual
     });
   } finally {
     const pdfWithDestroy = pdf as unknown as { destroy?: () => Promise<void> | void };

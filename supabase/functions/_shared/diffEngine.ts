@@ -1,3 +1,4 @@
+import { diffVisualMeta } from './visualMeta.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { gzipBytes, type FileSnapshot, type SheetCell, type SpreadsheetSnapshot, type TextBlock, type TextSnapshot } from './snapshot.ts';
 
@@ -30,6 +31,7 @@ export interface TextDiffPayload {
   truncated: boolean;
   totalEntries: number;
   note?: string;
+  visualChanges?: string[];
 }
 
 export interface SpreadsheetDiffPayload {
@@ -40,6 +42,7 @@ export interface SpreadsheetDiffPayload {
   truncated: boolean;
   totalEntries: number;
   note?: string;
+  visualChanges?: string[];
 }
 
 export type DiffPayload = TextDiffPayload | SpreadsheetDiffPayload;
@@ -531,12 +534,48 @@ function diffSpreadsheetSnapshots(
   };
 }
 
+function attachVisualDiff(res: DiffResult, oldSnap: FileSnapshot, newSnap: FileSnapshot): DiffResult {
+  const vd = diffVisualMeta(oldSnap.visual, newSnap.visual);
+  const noContentDiff =
+    res.inlinePayload.totalEntries === 0 &&
+    (res.inlinePayload.kind !== 'spreadsheet' ||
+      (res.inlinePayload.addedSheets.length === 0 && res.inlinePayload.removedSheets.length === 0));
+  if (vd.isBaseline && noContentDiff) {
+    const baselineNote = 'Visual & media tracking baseline saved for future comparisons.';
+    res.inlinePayload.note = baselineNote;
+    res.fullPayload.note = baselineNote;
+    res.stats.visualBaseline = true;
+    res.stats.visualChanged = false;
+    res.summaryHint = 'Visual tracking baseline saved';
+    return res;
+  }
+  if (!vd.hasVisualChange) {
+    return res;
+  }
+  res.inlinePayload.visualChanges = vd.changes;
+  res.fullPayload.visualChanges = vd.changes;
+  res.stats.visualChanged = true;
+  res.stats.visualChangeCount = vd.changes.length;
+  res.stats.mediaDelta = vd.mediaDelta;
+  res.stats.styleChanged = vd.styleChanged;
+  if (noContentDiff) {
+    const joined = vd.changes.join(' · ');
+    res.changeType = 'structure';
+    res.inlinePayload.note = joined;
+    res.fullPayload.note = joined;
+    res.summaryHint = vd.changes.slice(0, 2).join('; ');
+  } else {
+    res.summaryHint = `${res.summaryHint}; ${vd.changes.length} visual/media update${vd.changes.length === 1 ? '' : 's'}`;
+  }
+  return res;
+}
+
 export function diffSnapshots(oldSnap: FileSnapshot, newSnap: FileSnapshot): DiffResult {
   if (oldSnap.kind === 'spreadsheet' && newSnap.kind === 'spreadsheet') {
-    return diffSpreadsheetSnapshots(oldSnap, newSnap);
+    return attachVisualDiff(diffSpreadsheetSnapshots(oldSnap, newSnap), oldSnap, newSnap);
   }
   if (oldSnap.kind === 'text' && newSnap.kind === 'text') {
-    return diffTextSnapshots(oldSnap, newSnap);
+    return attachVisualDiff(diffTextSnapshots(oldSnap, newSnap), oldSnap, newSnap);
   }
   const fallback: TextDiffPayload = {
     kind: 'text',

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertCircle, ChevronDown, ChevronUp, Download, Loader2 } from 'lucide-react';
+import { AlertCircle, ChevronDown, ChevronUp, Download, Image as ImageIcon, Loader2 } from 'lucide-react';
 import { filterDiffPayload, type IgnoreRuleConfig } from '../lib/ignoreRules';
 import { fetchFullDiff } from '../lib/watchApi';
 import '../styles/phase3.css';
@@ -54,9 +54,17 @@ export function DiffDetailView({
   const hasSheetMeta =
     activePayload.kind === 'spreadsheet' &&
     (activePayload.addedSheets.length > 0 || activePayload.removedSheets.length > 0);
+  const payloadVisual = (activePayload as { visualChanges?: unknown }).visualChanges;
+  const inlineVisual = inlineDiffJson.visualChanges;
+  const rawVisualChanges = Array.isArray(payloadVisual)
+    ? payloadVisual.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    : Array.isArray(inlineVisual)
+      ? inlineVisual.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      : [];
+  const hasVisualChanges = rawVisualChanges.length > 0;
   const hasEntries = activePayload.entries.length > 0 || hasSheetMeta;
 
-  if (!hasEntries && !activePayload.note) {
+  if (!hasEntries && !hasVisualChanges && !activePayload.note) {
     if (ignoredCount > 0) {
       return (
         <div className="dw-diff-shell" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -100,7 +108,13 @@ export function DiffDetailView({
           onClick={() => setExpanded(true)}
         >
           <ChevronDown size={14} aria-hidden="true" />
-          <span>View exact diff ({activePayload.totalEntries})</span>
+          <span>
+            View exact diff (
+            {hasEntries
+              ? `${activePayload.totalEntries}${hasVisualChanges ? ` + ${rawVisualChanges.length} visual` : ''}`
+              : `${rawVisualChanges.length} visual`}
+            )
+          </span>
         </button>
       </div>
     );
@@ -198,6 +212,25 @@ export function DiffDetailView({
         <p className="dw-timeline-text" style={{ padding: '0.6rem 0.9rem 0' }}>
           {activePayload.note}
         </p>
+      )}
+
+      {hasVisualChanges && (
+        <div
+          className="bento-compact-list"
+          style={{ paddingBottom: hasEntries ? 0 : '0.7rem' }}
+          aria-label="Visual and embedded media changes"
+        >
+          {rawVisualChanges.map((item) => (
+            <div
+              key={item}
+              className="bento-compact-item"
+              style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}
+            >
+              <ImageIcon size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
+              <span>{item}</span>
+            </div>
+          ))}
+        </div>
       )}
 
       {activePayload.kind === 'spreadsheet' && hasSheetMeta && (

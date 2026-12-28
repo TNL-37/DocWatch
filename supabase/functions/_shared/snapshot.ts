@@ -1,4 +1,6 @@
 import { sha256Hex } from './crypto.ts';
+import type { SnapshotVisualMeta } from './visualMeta.ts';
+export type { SnapshotVisualMeta };
 
 export type TextBlockType = 'heading' | 'paragraph' | 'list_item' | 'table_row' | 'page';
 
@@ -19,6 +21,7 @@ export interface TextSnapshot {
   pageCount?: number;
   isScannedPdf?: boolean;
   note?: string;
+  visual?: SnapshotVisualMeta;
 }
 
 export interface SheetCell {
@@ -48,6 +51,7 @@ export interface SpreadsheetSnapshot {
   sheets: SheetTab[];
   truncated?: boolean;
   truncationNote?: string;
+  visual?: SnapshotVisualMeta;
 }
 
 export type FileSnapshot = TextSnapshot | SpreadsheetSnapshot;
@@ -80,7 +84,7 @@ export async function encodeAndHashSnapshot(snapshot: FileSnapshot): Promise<{
 export function buildTextSnapshot(
   title: string,
   blocks: TextBlock[],
-  extras?: { note?: string; pageCount?: number; isScannedPdf?: boolean }
+  extras?: { note?: string; pageCount?: number; isScannedPdf?: boolean; visual?: SnapshotVisualMeta }
 ): TextSnapshot {
   const cleaned = blocks
     .map((block, idx) => ({
@@ -110,6 +114,9 @@ export function buildTextSnapshot(
   }
   if (extras?.isScannedPdf) {
     out.isScannedPdf = true;
+  }
+  if (extras?.visual) {
+    out.visual = extras.visual;
   }
   return out;
 }

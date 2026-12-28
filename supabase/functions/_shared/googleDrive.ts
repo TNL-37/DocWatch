@@ -1,3 +1,4 @@
+import { extractGoogleDocVisualMeta, extractGoogleSheetVisualMeta } from './visualMeta.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { decryptSecret, encryptSecret } from './crypto.ts';
 import { getGoogleOAuthConfig } from './googleOAuth.ts';
@@ -444,10 +445,13 @@ export async function fetchGoogleDocSnapshot(
     if (res.ok) {
       const json = (await res.json()) as {
         title?: string;
+        inlineObjects?: Record<string, unknown>;
+        positionedObjects?: Record<string, unknown>;
         body?: { content?: DocStructuralElement[] };
       };
       const blocks = extractGoogleDocBlocks(json.body?.content);
-      return buildTextSnapshot(json.title || title, blocks);
+      const visual = extractGoogleDocVisualMeta(json);
+      return buildTextSnapshot(json.title || title, blocks, { visual });
     }
     try {
       const errJson = (await res.json()) as { error?: { message?: string } };
@@ -512,6 +516,13 @@ interface SheetMetaResponse {
         columnCount?: number;
       };
     };
+    charts?: Array<{
+      chartId?: number;
+      spec?: {
+        title?: string;
+        basicChart?: { chartType?: string };
+      };
+    }>;
   }>;
 }
 
@@ -536,7 +547,7 @@ export async function fetchGoogleSheetSnapshot(
   if (auth.accessToken || auth.apiKey) {
     const headers = new Headers();
     const metaParams = new URLSearchParams({
-      fields: 'properties.title,sheets(properties(sheetId,title,index,gridProperties(rowCount,columnCount)))'
+      fields: 'properties.title,sheets(properties(sheetId,title,index,gridProperties(rowCount,columnCount)),charts(chartId,spec(title,basicChart(chartType))))'
     });
     if (auth.accessToken) {
       headers.set('Authorization', `Bearer ${auth.accessToken}`);
@@ -680,6 +691,62 @@ export async function fetchGoogleSheetSnapshot(
         snapshot.truncated = true;
         snapshot.truncationNote =
           'Large spreadsheet capped at 3,000 rows / 50 columns per tab (60,000 non-empty cells total).';
+      }
+      let gridSheets:
+        | Array<{
+            properties?: { title?: string };
+            data?: Array<{
+              columnMetadata?: Array<{ pixelSize?: number }>;
+              rowMetadata?: Array<{ pixelSize?: number }>;
+              rowData?: Array<{
+                values?: Array<{
+                  effectiveFormat?: {
+                    textFormat?: {
+                      bold?: boolean;
+                      italic?: boolean;
+                      underline?: boolean;
+                      strikethrough?: boolean;
+                      fontFamily?: string;
+                      fontSize?: number;
+                      foregroundColor?: Record<string, unknown>;
+                    };
+                    backgroundColor?: Record<string, unknown>;
+                    horizontalAlignment?: string;
+                    verticalAlignment?: string;
+                  };
+                }>;
+              }>;
+            }>;
+          }>
+        | undefined;
+      try {
+        const fmtParams = new URLSearchParams();
+        for (const def of sheetDefs.slice(0, 5)) {
+          const rCap = Math.max(1, Math.min(def.rowCount, 100));
+          const cCap = Math.max(1, Math.min(def.colCount, 26));
+          fmtParams.append('ranges', `${quoteSheetTitle(def.title)}!A1:${columnNumberToLetter(cCap)}${rCap}`);
+        }
+        fmtParams.set(
+          'fields',
+          'sheets(properties(title),data(columnMetadata(pixelSize),rowMetadata(pixelSize),rowData(values(effectiveFormat(textFormat(bold,italic,underline,strikethrough,fontFamily,fontSize,foregroundColor),backgroundColor,horizontalAlignment,verticalAlignment)))))'
+        );
+        if (!auth.accessToken && auth.apiKey) {
+          fmtParams.set('key', auth.apiKey);
+        }
+        const fmtRes = await fetch(
+          `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(fileId)}?${fmtParams.toString()}`,
+          { headers, signal: AbortSignal.timeout(12_000) }
+        );
+        if (fmtRes.ok) {
+          const fmtJson = (await fmtRes.json()) as { sheets?: typeof gridSheets };
+          gridSheets = fmtJson.sheets;
+        }
+      } catch {
+        // Non-fatal: values and formulas remain valid even if formatting fetch times out
+      }
+      const visual = extractGoogleSheetVisualMeta(metaSheets, gridSheets);
+      if (visual) {
+        snapshot.visual = visual;
       }
       return snapshot;
     } else {
