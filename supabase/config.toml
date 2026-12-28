@@ -32,3 +32,6 @@ verify_jwt = false
 
 [functions.sync-worker]
 verify_jwt = false
+
+[functions.drive-webhook]
+verify_jwt = false
