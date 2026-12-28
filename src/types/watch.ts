@@ -211,12 +211,16 @@ export function parseDiffPayload(raw: unknown): DiffPayload | null {
           after: typeof item.after === 'string' ? item.after : undefined
         };
       });
+    const visualChanges = Array.isArray(raw.visualChanges)
+      ? raw.visualChanges.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : undefined;
     return {
       kind: 'text',
       entries,
       truncated: raw.truncated === true,
       totalEntries: num(raw.totalEntries, entries.length),
-      note: typeof raw.note === 'string' ? raw.note : undefined
+      note: typeof raw.note === 'string' ? raw.note : undefined,
+      visualChanges: visualChanges && visualChanges.length > 0 ? visualChanges : undefined
     };
   }
   if (raw.kind === 'spreadsheet' && Array.isArray(raw.entries)) {
@@ -248,6 +252,9 @@ export function parseDiffPayload(raw: unknown): DiffPayload | null {
     const removedSheets = Array.isArray(raw.removedSheets)
       ? raw.removedSheets.filter((s): s is string => typeof s === 'string')
       : [];
+    const visualChanges = Array.isArray(raw.visualChanges)
+      ? raw.visualChanges.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : undefined;
     return {
       kind: 'spreadsheet',
       addedSheets,
@@ -255,7 +262,8 @@ export function parseDiffPayload(raw: unknown): DiffPayload | null {
       entries,
       truncated: raw.truncated === true,
       totalEntries: num(raw.totalEntries, entries.length),
-      note: typeof raw.note === 'string' ? raw.note : undefined
+      note: typeof raw.note === 'string' ? raw.note : undefined,
+      visualChanges: visualChanges && visualChanges.length > 0 ? visualChanges : undefined
     };
   }
   return null;

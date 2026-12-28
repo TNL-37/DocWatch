@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseDiffPayload } from '../../types/watch';
 import { compareSnapshots } from '../snapshotCompare';
 import { buildPdfVisualMeta, diffVisualMeta } from '../visualMeta';
 
@@ -31,6 +32,28 @@ describe('visualMeta and snapshotCompare', () => {
       }
     );
     expect(res.visualChangeCount).toBe(2);
-    expect((res.payload as { visualChanges?: string[] }).visualChanges?.length).toBe(2);
+    expect(res.payload.visualChanges?.length).toBe(2);
+  });
+
+  it('preserves visualChanges when parsing text and spreadsheet diff payloads', () => {
+    const textPayload = parseDiffPayload({
+      kind: 'text',
+      entries: [],
+      truncated: false,
+      totalEntries: 0,
+      visualChanges: ['Embedded images: 1 → 2 (+1)', '']
+    });
+    expect(textPayload?.visualChanges).toEqual(['Embedded images: 1 → 2 (+1)']);
+
+    const sheetPayload = parseDiffPayload({
+      kind: 'spreadsheet',
+      addedSheets: [],
+      removedSheets: [],
+      entries: [],
+      truncated: false,
+      totalEntries: 0,
+      visualChanges: ['Charts: 0 → 1 (+1)']
+    });
+    expect(sheetPayload?.visualChanges).toEqual(['Charts: 0 → 1 (+1)']);
   });
 });
