@@ -9,6 +9,7 @@ import { timingSafeEqual } from '../_shared/crypto.ts';
 import { generateBatchChangeSummary, type BatchChangeInput } from '../_shared/geminiSummary.ts';
 import { createAdminClient } from '../_shared/http.ts';
 import { syncTrackedFileById } from '../_shared/syncCore.ts';
+import { buildWorkerSummaryMetric, logWorkerMetric } from '../_shared/telemetry.ts';
 
 interface ExplainBatchOutcome {
   batchId: string;
@@ -274,6 +275,7 @@ export async function handler(req: Request): Promise<Response> {
     });
   }
 
+  const startedAtMs = Date.now();
   try {
     const adminClient = createAdminClient();
     await adminClient.rpc('requeue_stale_sync_jobs', { p_stale_minutes: 5 });
@@ -407,6 +409,16 @@ export async function handler(req: Request): Promise<Response> {
       const outcome = await processExplainBatch(adminClient, bid, null, 1, 1);
       aiResults.push(outcome);
     }
+
+    logWorkerMetric(
+      buildWorkerSummaryMetric({
+        startedAtMs,
+        checked: results.length,
+        aiBatchesProcessed: aiResults.length,
+        results,
+        aiResults
+      })
+    );
 
     return new Response(
       JSON.stringify({
