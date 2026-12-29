@@ -144,7 +144,7 @@ select is_empty($$delete from public.push_subscriptions where id = 'bbbbbbbb-000
 select is_empty($$select 1 from storage.objects where bucket_id = 'tracked-files' and name like '22222222-2222-2222-2222-222222222222/%'$$, 'user A cannot select user B storage objects');
 select throws_ok($$insert into storage.objects (bucket_id, name) values ('tracked-files', '22222222-2222-2222-2222-222222222222/evil.txt')$$, '42501', null, 'user A cannot insert into user B storage prefix');
 select is_empty($$update storage.objects set name = '11111111-1111-1111-1111-111111111111/stolen.txt' where id = 'bbbbbbbb-0000-0000-0000-000000000099' returning id$$, 'user A cannot update user B storage object');
-select is_empty($$delete from storage.objects where id = 'bbbbbbbb-0000-0000-0000-000000000099' returning id$$, 'user A cannot delete user B storage object');
+select throws_ok($$delete from storage.objects where id = 'bbbbbbbb-0000-0000-0000-000000000099'$$, null::text, 'Direct deletion from storage tables is not allowed. Use the Storage API instead.', 'user A cannot delete user B storage object');
 
 -- 5. Private schema isolation for User A (2 tests)
 select throws_ok($$select 1 from private.google_tokens$$, '42501', null, 'authenticated cannot read private.google_tokens');
