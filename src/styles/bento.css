@@ -1014,3 +1014,54 @@ button.bento-kpi-card:hover {
     -webkit-overflow-scrolling: touch;
   }
 }
+
+/* Mobile top-bar fit & horizontal scroll */
+@media (max-width: 767px) {
+  .top-bar-inner {
+    padding-left: max(0.65rem, env(safe-area-inset-left));
+    padding-right: max(0.65rem, env(safe-area-inset-right));
+    gap: 0.45rem;
+  }
+
+  .brand-link {
+    gap: 0.42rem;
+  }
+
+  .brand-name {
+    font-size: 0.98rem;
+  }
+
+  .app-shell-bento .top-bar-actions {
+    gap: 0.35rem;
+  }
+
+  .app-shell-bento .top-bar-actions > a[href="/settings"] {
+    display: none;
+  }
+
+  .bento-live-pill {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .bento-add-btn {
+    flex-shrink: 0;
+  }
+
+  .bento-icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+@media (max-width: 560px) {
+  .bento-add-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+}
