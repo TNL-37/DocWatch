@@ -967,6 +967,11 @@ button.bento-kpi-card:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .bento-rail-alerts .dw-alerts-list {
+    max-height: none;
+    overflow-y: visible;
+  }
+
   .bento-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
