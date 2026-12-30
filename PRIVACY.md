@@ -1,17 +1,17 @@
 # DocWatch Privacy Policy
 
-Last updated: December 27, 2026
+Last updated: December 31, 2026
 
 DocWatch is a personal web application for tracking changes in files and links selected or uploaded by the user.
 
 ## Data Accessed
 - Google account email, name, and profile picture (for sign-in).
-- Read-only access to Google Drive, Docs, and Sheets files via `https://www.googleapis.com/auth/drive.readonly`.
+- Selected Google Drive, Docs, and Sheets files chosen by the user via Google Picker using the `https://www.googleapis.com/auth/drive.file` scope (DocWatch does not request full-Drive read access).
 - Files uploaded directly by the user (`.docx`, `.xlsx`, `.csv`, `.pdf`, `.txt`).
 
 ## How Data Is Used
 - Detect content changes and store compressed version snapshots and diffs under the user's account.
-- Send only detected diffs to the Gemini API to generate plain-English change summaries.
+- Send detected change metadata (file name, type, edit timestamp, author display name, and diff snippets) to the Gemini API to generate plain-English change summaries.
 - Maintain background change monitoring using server-side push notifications and scheduled checks.
 
 ## Storage and Security
@@ -20,8 +20,10 @@ DocWatch is a personal web application for tracking changes in files and links s
 - Data is not sold or shared with advertisers.
 
 ## Data Removal
-- Users can remove individual tracked files or delete their entire account (including stored files, history, and Google tokens) inside DocWatch Settings.
+- Users can remove individual tracked files inside DocWatch.
+- Users can disconnect Google Drive inside DocWatch Settings to revoke access and clear stored Google OAuth tokens.
 - Users may also revoke DocWatch access anytime from their Google Account security settings.
+- Self-service full account deletion is not currently available inside DocWatch Settings. To request deletion of your account and associated data, contact the maintainer via the repository below.
 
 ## Contact
 - Repository: https://github.com/TNL-37/DocWatch
