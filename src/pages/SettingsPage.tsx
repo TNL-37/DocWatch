@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/AppShell';
 import { GoogleConnectCard } from '../components/GoogleConnectCard';
 import { NotificationsCard } from '../components/NotificationsCard';
+import { SyncHealthCard } from '../components/SyncHealthCard';
 import { useAuth } from '../hooks/useAuth';
 import { formatIST } from '../lib/time';
 
@@ -30,7 +31,7 @@ export function SettingsPage() {
         <section className="page-header">
           <div>
             <h1>Settings</h1>
-            <p className="muted-text">Manage your account, Google Drive connection, notifications, and session.</p>
+            <p className="muted-text">Manage your account, Google Drive connection, notifications, sync health, and session.</p>
           </div>
         </section>
 
@@ -67,6 +68,8 @@ export function SettingsPage() {
         <GoogleConnectCard returnTo="/settings" />
 
         <NotificationsCard />
+
+        <SyncHealthCard />
 
         <section className="surface-card">
           <h2>Session</h2>
