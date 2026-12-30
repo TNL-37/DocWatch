@@ -983,6 +983,11 @@ button.bento-kpi-card:hover {
   .bento-live-pill-text {
     display: none;
   }
+
+  .bento-rail-alerts .dw-alerts-list {
+    max-height: none;
+    overflow-y: visible;
+  }
 }
 
 @media (max-width: 560px) {
