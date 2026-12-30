@@ -230,7 +230,8 @@ Set user-managed secrets in **Supabase Dashboard -> Edge Functions -> Secrets** 
 - Added diff filtering, alert digest copy bar, read-only `/?share=...` snapshot previews, and visual/media change tracking (`visualChanges` in `DiffDetailView`).
 - Updated `supabase/tests/database/01_rls_and_storage.sql` to assert SQLSTATE `42501` on revoked server-only tables and `storage.protect_delete` on direct storage deletes (`2578a25`, `1acb8a8`).
 - Improved mobile/tablet/desktop responsiveness, removed nested mobile scroll caps for single-finger vertical scrolling, added iOS/Android PWA metadata (`orientation: any`, `16px` mobile inputs, safe-area padding), and updated stale disconnected Drive card copy.
+- Fitted mobile top-bar controls below `768px` (hiding the duplicate Settings gear) and enabled horizontal swipe scrolling on `.top-bar-actions` (`e1e2815`).
 
 ## Architecture & Design Docs
 
-See [docs/DESIGN.md](docs/DESIGN.md) for the full architecture overview, migrations ( 001– 005), Edge Functions, security/OAuth posture, cost/abuse controls, and observability notes.
+See [docs/DESIGN.md](docs/DESIGN.md) for the full architecture overview, migrations (`0001`–`0005`), Edge Functions, security/OAuth posture, cost/abuse controls, and observability notes.
