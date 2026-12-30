@@ -9,6 +9,9 @@ verify_jwt = false
 [functions.google-oauth-disconnect]
 verify_jwt = false
 
+[functions.google-picker-token]
+verify_jwt = false
+
 [functions.drive-browse]
 verify_jwt = false
 
