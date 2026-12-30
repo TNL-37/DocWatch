@@ -1,3 +1,8 @@
+/**
+ * Builds and parses client-side base64url-encoded snapshot deep links (`/?share=...`).
+ * These links have no server-side token, signature, expiry, or revocation;
+ * treat decoded fields strictly as unverified preview hints, not authenticated sharing.
+ */
 export interface ShareSnapshotPayload {
   fileId: string;
   title: string;

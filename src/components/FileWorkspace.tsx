@@ -497,7 +497,7 @@ export function FileWorkspace({
       setShareCopied(true);
       window.setTimeout(() => setShareCopied(false), 2000);
     } catch {
-      setActionError('Could not copy share link to clipboard.');
+      setActionError('Could not copy snapshot link to clipboard.');
     }
   }
 
@@ -616,14 +616,14 @@ export function FileWorkspace({
               onClick={() => {
                 void handleSharePreview();
               }}
-              title="Copy read-only share preview link"
+              title="Copy snapshot deep link (client-encoded, no expiry or revocation)"
             >
               {shareCopied ? (
                 <Check size={14} aria-hidden="true" />
               ) : (
                 <Share2 size={14} aria-hidden="true" />
               )}
-              <span>{shareCopied ? 'Copied!' : 'Share'}</span>
+              <span>{shareCopied ? 'Copied!' : 'Copy link'}</span>
             </button>
 
             {file.source_url && (

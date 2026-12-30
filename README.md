@@ -18,7 +18,7 @@ Track live changes across Google Docs, Google Sheets, Google Drive files, and lo
 - **Alerts & Push Notifications:** In-app Alerts inbox and Web Push notifications (`/push-sw.js`) that deep-link straight to the updated file (`/?file=<uuid>`).
 - **Google Picker & Selective Access (`drive.file`):** Choose private Drive files through Google Picker with non-restricted `drive.file` OAuth scope instead of requesting full-Drive read access.
 - **Visual & Media Change Tracking:** Detects formatting edits (such as bold/color changes) and embedded image/chart/drawing updates after an initial quiet baseline, with banners inside the diff view.
-- **Diff Filters, Alert Digest & Share Previews:** Filter diffs by text/`/regex/` or ignore whitespace-only edits, copy grouped plain-text alert digests, and share read-only snapshot previews via `/?share=...`.
+- **Diff Filters, Alert Digest & Snapshot Deep Links:** Filter diffs by text/`/regex/` or ignore whitespace-only edits, copy grouped plain-text alert digests, and copy client-side base64url-encoded snapshot deep links via `/?share=...` (no server-side token, expiry, or revocation).
 - **PWA & Storage Meter:** Installable web app (`manifest.webmanifest`, Workbox `sw.js`, maskable icons, `orientation: any`, safe-area support) and per-user storage meter against a 1 GB cap (80% warning threshold).
 
 ## Install on iOS, Android & Desktop
@@ -227,7 +227,7 @@ Set user-managed secrets in **Supabase Dashboard -> Edge Functions -> Secrets** 
 - Filtered unchanged `tracked_files` Realtime updates in `DashboardPage.tsx` with debounced silent reloads to prevent UI flickers during 20-second auto-checks (`f52afaf`).
 - Added a fast-skip check in `syncCore.ts` comparing Drive `modifiedTime` and `headRevisionId` to avoid re-downloading and re-parsing unchanged `.docx`, `.xlsx`, and `.pdf` files on polls (`e3b44a2`).
 - Migrated Google Drive integration to selective `drive.file` scope with Google Picker (`GOOGLE_DRIVE_SCOPE_MODE=file`, `GOOGLE_CLOUD_PROJECT_NUMBER`, `VITE_GOOGLE_API_KEY`) and switched Google Auth Platform to **In production**.
-- Added diff filtering, alert digest copy bar, read-only `/?share=...` snapshot previews, and visual/media change tracking (`visualChanges` in `DiffDetailView`).
+- Added diff filtering, alert digest copy bar, client-side `/?share=...` snapshot deep links (URL-encoded, no server-side sharing/expiry/revocation), and visual/media change tracking (`visualChanges` in `DiffDetailView`).
 - Updated `supabase/tests/database/01_rls_and_storage.sql` to assert SQLSTATE `42501` on revoked server-only tables and `storage.protect_delete` on direct storage deletes (`2578a25`, `1acb8a8`).
 - Improved mobile/tablet/desktop responsiveness, removed nested mobile scroll caps for single-finger vertical scrolling, added iOS/Android PWA metadata (`orientation: any`, `16px` mobile inputs, safe-area padding), and updated stale disconnected Drive card copy.
 - Fitted mobile top-bar controls below `768px` (hiding the duplicate Settings gear) and enabled horizontal swipe scrolling on `.top-bar-actions` (`e1e2815`).

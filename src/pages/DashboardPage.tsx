@@ -868,7 +868,7 @@ export function DashboardPage() {
                 <div className="dw-notice dw-notice-info" role="status" style={{ marginTop: 0 }}>
                   <FileText size={16} aria-hidden="true" />
                   <span style={{ flex: 1 }}>
-                    Shared snapshot preview: <strong>{shared.title}</strong> (v{shared.version})
+                    Snapshot deep link preview (URL-encoded, unverified): <strong>{shared.title}</strong> (v{shared.version})
                     {shared.summary ? ` — ${shared.summary}` : ''}
                   </span>
                   <button
@@ -879,7 +879,7 @@ export function DashboardPage() {
                       next.delete('share');
                       setSearchParams(next, { replace: true });
                     }}
-                    aria-label="Dismiss shared preview"
+                    aria-label="Dismiss snapshot preview"
                   >
                     <X size={14} aria-hidden="true" />
                   </button>
