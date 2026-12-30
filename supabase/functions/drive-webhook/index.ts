@@ -1,3 +1,4 @@
+import { withRequestTelemetry } from '../_shared/telemetry.ts';
 import {
   extractDriveWebhookHeaders,
   isUuidLike,
@@ -122,5 +123,5 @@ export async function handler(req: Request): Promise<Response> {
 }
 
 if (Deno.env.get('DOCWATCH_DISABLE_SERVE') !== '1') {
-  Deno.serve(handler);
+  Deno.serve(withRequestTelemetry('drive-webhook', handler));
 }

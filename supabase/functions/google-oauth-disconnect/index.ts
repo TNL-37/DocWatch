@@ -1,3 +1,4 @@
+import { withRequestTelemetry } from '../_shared/telemetry.ts';
 import { decryptSecret } from '../_shared/crypto.ts';
 import { stopDriveWatchChannel } from '../_shared/driveWebhook.ts';
 import { revokeGoogleToken } from '../_shared/googleOAuth.ts';
@@ -100,5 +101,5 @@ export async function handler(req: Request): Promise<Response> {
 }
 
 if (Deno.env.get('DOCWATCH_DISABLE_SERVE') !== '1') {
-  Deno.serve(handler);
+  Deno.serve(withRequestTelemetry('google-oauth-disconnect', handler));
 }

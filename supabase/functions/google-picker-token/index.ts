@@ -1,3 +1,4 @@
+import { withRequestTelemetry } from '../_shared/telemetry.ts';
 import { getValidGoogleAccessToken } from '../_shared/googleDrive.ts';
 import {
   buildCorsHeaders,
@@ -41,5 +42,5 @@ export async function handler(req: Request): Promise<Response> {
 }
 
 if (Deno.env.get('DOCWATCH_DISABLE_SERVE') !== '1') {
-  Deno.serve(handler);
+  Deno.serve(withRequestTelemetry('google-picker-token', handler));
 }

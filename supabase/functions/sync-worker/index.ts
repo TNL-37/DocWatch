@@ -10,7 +10,7 @@ import { generateBatchChangeSummary, type BatchChangeInput } from '../_shared/ge
 import { createAdminClient } from '../_shared/http.ts';
 import { syncTrackedFileById } from '../_shared/syncCore.ts';
 import { maintainDriveWatchChannels } from '../_shared/driveWebhook.ts';
-import { buildWorkerSummaryMetric, logWorkerMetric } from '../_shared/telemetry.ts';
+import { buildWorkerSummaryMetric, logWorkerMetric, withRequestTelemetry } from '../_shared/telemetry.ts';
 
 interface ExplainBatchOutcome {
   batchId: string;
@@ -454,5 +454,5 @@ export async function handler(req: Request): Promise<Response> {
 }
 
 if (Deno.env.get('DOCWATCH_DISABLE_SERVE') !== '1') {
-  Deno.serve(handler);
+  Deno.serve(withRequestTelemetry('sync-worker', handler));
 }

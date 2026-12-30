@@ -1,3 +1,4 @@
+import { withRequestTelemetry } from '../_shared/telemetry.ts';
 import { diffSnapshots, downloadSnapshot, uploadDiffArtifact } from '../_shared/diffEngine.ts';
 import {
   buildCorsHeaders,
@@ -549,5 +550,5 @@ export async function handler(req: Request): Promise<Response> {
 }
 
 if (Deno.env.get('DOCWATCH_DISABLE_SERVE') !== '1') {
-  Deno.serve(handler);
+  Deno.serve(withRequestTelemetry('files-upload-commit', handler));
 }

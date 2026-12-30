@@ -1,3 +1,4 @@
+import { withRequestTelemetry } from '../_shared/telemetry.ts';
 import { checkTrackedFilesLimit } from '../_shared/abuseControls.ts';
 import { checkStorageQuota } from '../_shared/storageQuota.ts';
 import {
@@ -365,5 +366,5 @@ export async function handler(req: Request): Promise<Response> {
 }
 
 if (Deno.env.get('DOCWATCH_DISABLE_SERVE') !== '1') {
-  Deno.serve(handler);
+  Deno.serve(withRequestTelemetry('files-add-link', handler));
 }

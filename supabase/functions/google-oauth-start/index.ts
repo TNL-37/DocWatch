@@ -1,3 +1,4 @@
+import { withRequestTelemetry } from '../_shared/telemetry.ts';
 import { createPkceChallenge, encryptSecret, randomBase64Url, sha256Hex } from '../_shared/crypto.ts';
 import { getGoogleDriveScopeMode, getGoogleOAuthConfig, getGoogleScopes } from '../_shared/googleOAuth.ts';
 import {
@@ -92,5 +93,5 @@ export async function handler(req: Request): Promise<Response> {
 }
 
 if (Deno.env.get('DOCWATCH_DISABLE_SERVE') !== '1') {
-  Deno.serve(handler);
+  Deno.serve(withRequestTelemetry('google-oauth-start', handler));
 }

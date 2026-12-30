@@ -1,3 +1,4 @@
+import { withRequestTelemetry } from '../_shared/telemetry.ts';
 import { decryptSecret, encryptSecret, sha256Hex } from '../_shared/crypto.ts';
 import { getGoogleDriveScopeMode, getGoogleOAuthConfig, hasAnyDriveScope } from '../_shared/googleOAuth.ts';
 import {
@@ -37,7 +38,7 @@ function redirectWithResult(baseUrl: string, status: 'connected' | 'error', mess
   return redirectResponse(target.toString());
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withRequestTelemetry('google-oauth-callback', async (req: Request) => {
   if (req.method !== 'GET') {
     return new Response('Method not allowed', { status: 405 });
   }
@@ -219,4 +220,4 @@ Deno.serve(async (req: Request) => {
     const message = err instanceof Error ? err.message : 'Unexpected callback error.';
     return redirectWithResult(fallbackUrl, 'error', message);
   }
-});
+}));
