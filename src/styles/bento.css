@@ -552,10 +552,17 @@ button.bento-kpi-card:hover {
   align-items: center;
   gap: 0.35rem;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
   padding: 0.25rem;
   border-radius: 12px;
   background: var(--dw-surface);
   border: 1px solid var(--dw-border);
+}
+
+.bento-mobile-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 /* Diff Comparison Card (Split / Unified / Changes Only) */
@@ -919,7 +926,41 @@ button.bento-kpi-card:hover {
 
   .bento-sidebar {
     position: static;
-    max-height: 360px;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .bento-file-list {
+    overflow-y: visible;
+    max-height: none;
+  }
+
+  .bento-sidebar-cta {
+    min-height: 44px;
+  }
+
+  .bento-filter-pill {
+    min-height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .bento-seg-btn {
+    min-height: 36px;
+  }
+
+  .bento-diff-card {
+    max-width: 100%;
+  }
+
+  .bento-diff-bar {
+    padding: 0.7rem 0.75rem;
+  }
+
+  .bento-diff-controls {
+    width: 100%;
+    justify-content: flex-start;
   }
 
   .bento-right-rail {
@@ -951,5 +992,15 @@ button.bento-kpi-card:hover {
 
   .bento-brand-live {
     display: none;
+  }
+
+  .bento-kpi-grid {
+    gap: 0.6rem;
+  }
+
+  .bento-seg-group {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 }

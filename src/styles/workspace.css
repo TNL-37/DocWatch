@@ -1342,30 +1342,32 @@
 
 @media (max-width: 900px) {
   .dw-app {
-    padding: 0.9rem 0.85rem 5rem;
+    padding: 0.85rem max(0.75rem, env(safe-area-inset-right)) calc(5.5rem + env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
   }
 
   .dw-app-grid {
-    grid-template-columns: 1fr;
-    gap: 0.95rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
   }
 
   .dw-sidebar {
     position: static;
     max-height: none;
+    overflow: visible;
   }
 
   .dw-file-list {
-    max-height: 220px;
+    max-height: none;
+    overflow-y: visible;
   }
 
   .dw-welcome-card,
   .dw-card {
-    padding: 1.15rem;
+    padding: 1rem;
   }
 
   .dw-quick-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

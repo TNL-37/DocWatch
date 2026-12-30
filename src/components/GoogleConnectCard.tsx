@@ -28,7 +28,7 @@ function readInitialNotice(): InitialNotice | null {
   if (status === 'connected') {
     return {
       kind: 'success',
-      text: 'Google Drive read-only access is now connected and encrypted on the server.'
+      text: 'Google Drive access is now connected and encrypted on the server.'
     };
   }
   if (status === 'error') {
@@ -188,7 +188,7 @@ export function GoogleConnectCard({ returnTo }: GoogleConnectCardProps) {
           ? hasFileScopeOnly
             ? `Connected ${formatIST(googleConnection.connected_at)}. DocWatch only accesses files you select via Google Picker, and checks stay active even after you sign out.`
             : `Connected ${formatIST(googleConnection.connected_at)}. Background checks stay active even after you sign out (while in Google Testing mode, you may need to reconnect about every 7 days).`
-          : 'Connect your Google account with read-only Drive access so DocWatch can open linked files and keep tracking changes after logout. Tokens stay encrypted on the server only.'}
+          : 'Connect your Google account so DocWatch can watch your selected Drive files and keep tracking changes after logout. Tokens stay encrypted on the server only.'}
       </p>
 
       <div className="button-row">

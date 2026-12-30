@@ -37,6 +37,13 @@
   border-radius: 11px;
 }
 
+@media (max-width: 900px) {
+  .dw-diff-list {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
 .dw-diff-row {
   display: flex;
   flex-direction: column;
@@ -215,6 +222,13 @@
   gap: 0.48rem;
   max-height: 300px;
   overflow-y: auto;
+}
+
+@media (max-width: 900px) {
+  .dw-alerts-list {
+    max-height: none;
+    overflow-y: visible;
+  }
 }
 
 .dw-alert-row {

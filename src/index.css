@@ -55,6 +55,8 @@
 html {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: clip;
   scroll-behavior: smooth;
 }
 
@@ -73,8 +75,25 @@ body {
 #root {
   min-height: 100vh;
   min-height: 100dvh;
+  overflow-x: clip;
   display: flex;
   flex-direction: column;
+}
+
+button,
+a,
+summary,
+[role="tab"],
+[role="button"] {
+  touch-action: manipulation;
+}
+
+@media (max-width: 900px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 h1,
