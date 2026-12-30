@@ -12,11 +12,22 @@ Track live changes across Google Docs, Google Sheets, Google Drive files, and lo
 - **Google Sheets:** Cell-by-cell value and formula diffs across all tabs via the Google Sheets API (with CSV fallbacks).
 - **Google Drive Binary Files (`.docx`, `.xlsx`, `.pdf`, `.csv`, `.txt`):** Server-side content extraction via Drive `alt=media` for real content diffs instead of metadata only. Scanned PDFs, unsupported formats, or oversized files fall back to metadata tracking (size, modified time, checksum).
 - **Local File Uploads:** Resumable uploads for `.docx`, `.xlsx`, `.csv`, `.pdf`, and `.txt` up to 50 MB, with gzip-compressed snapshots and SHA-256 deduplication.
-- **2-Pane Workspace (Light & Dark Mode):** Activity (diffs + AI summaries), Content (document & searchable spreadsheet viewer), Keyword alerts (keywords, cells, rows, formulas), and Versions (history + original downloads).
+- **Bento Workspace (Light & Dark Mode):** Responsive layout across phones, tablets, and desktops with single-finger vertical scrolling, Activity (split/unified diffs + AI summaries), Content (document & searchable spreadsheet viewer), Keyword alerts, and Versions (history + original downloads).
 - **Auto-Syncing:** 20-second foreground checks while the tab is open and visible, plus a 1-minute background worker (`pg_cron` + `pg_net`) and live UI updates via Supabase Realtime.
 - **AI Summaries:** Grouped 2-minute change batches summarized in plain English via Google Gemini (`gemini-3.5-flash-lite`).
 - **Alerts & Push Notifications:** In-app Alerts inbox and Web Push notifications (`/push-sw.js`) that deep-link straight to the updated file (`/?file=<uuid>`).
-- **PWA & Storage Meter:** Installable web app (`manifest.webmanifest`, Workbox `sw.js`, icons) and per-user storage meter against a 1 GB cap (80% warning threshold).
+- **Google Picker & Selective Access (`drive.file`):** Choose private Drive files through Google Picker with non-restricted `drive.file` OAuth scope instead of requesting full-Drive read access.
+- **Visual & Media Change Tracking:** Detects formatting edits (such as bold/color changes) and embedded image/chart/drawing updates after an initial quiet baseline, with banners inside the diff view.
+- **Diff Filters, Alert Digest & Share Previews:** Filter diffs by text/`/regex/` or ignore whitespace-only edits, copy grouped plain-text alert digests, and share read-only snapshot previews via `/?share=...`.
+- **PWA & Storage Meter:** Installable web app (`manifest.webmanifest`, Workbox `sw.js`, maskable icons, `orientation: any`, safe-area support) and per-user storage meter against a 1 GB cap (80% warning threshold).
+
+## Install on iOS, Android & Desktop
+
+DocWatch ships as an installable Progressive Web App (PWA) with standalone display, notch/home-indicator safe areas, and automatic updates from Vercel:
+
+- **iOS (Safari):** Open `https://doc-watch.vercel.app`, tap **Share**, then tap **Add to Home Screen**.
+- **Android (Chrome):** Open `https://doc-watch.vercel.app`, tap the menu (`⋮`), and tap **Install app** (or **Add to Home screen**).
+- **Desktop (Chrome / Edge):** Open `https://doc-watch.vercel.app` and click the **Install** icon in the address bar.
 
 ## Tech Stack
 
@@ -39,12 +50,12 @@ Track live changes across Google Docs, Google Sheets, Google Drive files, and lo
 
 ```text
 src/
-  components/   AddSourceModal, AlertsInbox, AppShell, AuthGuard, DiffDetailView,
+  components/   AddSourceModal, AlertDigestBar, AlertsInbox, AppShell, AuthGuard, DiffDetailView,
                 FileWorkspace, GoogleConnectCard, GoogleLogo, NotificationsCard,
                 SnapshotViewer, SourceIcon, StorageMeter, WatchlistPanel
   lib/          fileParser, filesApi, format, notifications, supabase, time, watchApi
   pages/        AuthCallbackPage, DashboardPage, LoginPage, ResetPasswordPage, SettingsPage
-  styles/       workspace.css, phase3.css
+  styles/       bento.css, workspace.css, phase3.css
 
 supabase/
   config.toml   Edge Function settings (verify_jwt = false; auth checked in code)
@@ -102,6 +113,7 @@ Set these in `.env.local` (local dev) and **Vercel -> Project Settings -> Enviro
 | `VITE_SUPABASE_URL` | Required | Supabase project URL (`https://<YOUR_PROJECT_REF>.supabase.co`), used by Supabase client and resumable TUS uploads (`src/lib/env.ts`, `src/lib/resumableUpload.ts`). |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Required | Supabase publishable/anon key for browser API calls and TUS uploads (`src/lib/env.ts`, `src/lib/resumableUpload.ts`). |
 | `VITE_GOOGLE_CLIENT_ID` | Required (for Drive) | Google OAuth 2.0 Web client ID (`src/lib/env.ts`). |
+| `VITE_GOOGLE_API_KEY` | Required (for Picker) | Browser API key restricted to your live origin and **Google Picker API** only. Save as **Config** (not Secret) in Vercel. |
 | `VITE_VAPID_PUBLIC_KEY` | Optional (for Push) | URL-safe base64 Web Push public key matching `VAPID_PUBLIC_KEY` (`src/lib/notifications.ts`). |
 
 ### Edge Function secrets (`Deno.env.get(...)`)
@@ -116,7 +128,9 @@ Set user-managed secrets in **Supabase Dashboard -> Edge Functions -> Secrets** 
 | `TOKEN_ENCRYPTION_KEY` | Required | AES-256-GCM key used to encrypt Google OAuth tokens and PKCE verifiers (`_shared/crypto.ts`). **Must decode to exactly 32 bytes** (either 64 hex chars or base64 decoding to 32 bytes). |
 | `GOOGLE_CLIENT_ID` | Required | Google OAuth 2.0 Web client ID (`_shared/googleOAuth.ts`). |
 | `GOOGLE_CLIENT_SECRET` | Required | Google OAuth 2.0 Web client secret (`_shared/googleOAuth.ts`). |
-| `GOOGLE_API_KEY` | Optional | API key to improve unauthenticated reads for public Sheets/Drive files (`_shared/googleDrive.ts`). |
+| `GOOGLE_API_KEY` | Optional | Separate server-only API key for unauthenticated reads of public Sheets/Drive files (`_shared/googleDrive.ts`). Do not reuse the browser Picker key. |
+| `GOOGLE_DRIVE_SCOPE_MODE` | Recommended (`file`) | Set to `file` to request selective `drive.file` OAuth scope instead of restricted `drive.readonly`. |
+| `GOOGLE_CLOUD_PROJECT_NUMBER` | Required (for Picker) | Google Cloud project number passed by `google-picker-token` as the Picker `appId`. |
 | `GEMINI_API_KEY` | Required (for AI) | Google AI Studio key for `gemini-3.5-flash-lite` change summaries (`_shared/geminiSummary.ts`). |
 | `APP_ALLOWED_ORIGINS` | Required (prod) | Comma-separated CORS/redirect origin allowlist, e.g. `https://<YOUR_VERCEL_DOMAIN>,http://localhost:5173` (`_shared/http.ts`). Falls back to localhost defaults when unset. |
 | `APP_DEFAULT_RETURN_URL` | Optional | Default post-OAuth redirect URL; must match an origin in `APP_ALLOWED_ORIGINS` (`_shared/http.ts`). Defaults to `<first allowed origin>/settings`. |
@@ -177,23 +191,23 @@ Set user-managed secrets in **Supabase Dashboard -> Edge Functions -> Secrets** 
    ```
    *(Tip: to avoid keeping the raw secret inside `cron.job`, you can store it in Supabase Vault and read `(select decrypted_secret from vault.decrypted_secrets where name = 'docwatch_worker_secret')` inside `jsonb_build_object`.)*
 5. **Set Edge Function secrets** in **Supabase Dashboard -> Edge Functions -> Secrets** using the table and key-generation commands above. Do not commit secrets to git.
-6. **Deploy all 11 Edge Functions:**
+6. **Deploy all Edge Functions:**
    ```bash
    npx supabase functions deploy --project-ref <YOUR_PROJECT_REF> --no-verify-jwt
    ```
    *(All functions set `verify_jwt = false` in `supabase/config.toml` and enforce auth inside each handler.)*
 7. **Configure the Google Cloud OAuth client:**
-   - Enable the **Google Drive API**, **Google Docs API**, and **Google Sheets API**.
+   - Enable the **Google Drive API**, **Google Docs API**, **Google Sheets API**, and **Google Picker API**.
    - Create an **OAuth 2.0 Client ID** (type: **Web application**).
    - Add **Authorized redirect URI:**
      `https://<YOUR_PROJECT_REF>.supabase.co/functions/v1/google-oauth-callback`
    - Add **Authorized JavaScript origins:** `http://localhost:5173` and `https://<YOUR_VERCEL_DOMAIN>`.
-   - **Current OAuth status:** Publishing status is **Testing** (unverified for restricted drive.readonly). Only listed Test Users can connect, and Google typically expires refresh tokens after 7 days (requiring a reconnect). To avoid restricted-scope verification for public users, migrate to the non-restricted drive.file scope with Google Picker (planned as Task B1).
+   - **Current OAuth status:** Publishing status is **In production** (External) using selective `drive.file` scope with Google Picker (restricted `drive.readonly` removed from Data Access).
    - Put the Client ID and Client Secret in `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, and the Client ID in `VITE_GOOGLE_CLIENT_ID`.
 8. **Configure Supabase Auth URLs** (**Dashboard -> Authentication -> URL Configuration**):
    - Set **Site URL** to `https://<YOUR_VERCEL_DOMAIN>`.
    - Add redirect URLs for `http://localhost:5173/**` and `https://<YOUR_VERCEL_DOMAIN>/**`.
-9. **Configure frontend env vars:** copy `.env.example` to `.env.local` for local dev (`npm install && npm run dev`), and add the same 4 `VITE_*` variables in **Vercel -> Project Settings -> Environment Variables**.
+9. **Configure frontend env vars:** copy `.env.example` to `.env.local` for local dev (`npm install && npm run dev`), and add the `VITE_*` variables (including `VITE_GOOGLE_API_KEY` as **Config**) in **Vercel -> Project Settings -> Environment Variables**.
 10. **Deploy to Vercel:** import the GitHub repo (framework: Vite, build command: `npm run build`, output directory: `dist`). `vercel.json` already handles SPA rewrites and the `/push-sw.js` `Service-Worker-Allowed: /docwatch-push/` header. Update `APP_ALLOWED_ORIGINS` and `APP_DEFAULT_RETURN_URL` in Supabase Secrets to include your live Vercel URL.
 
 ## Security Notes
@@ -212,6 +226,10 @@ Set user-managed secrets in **Supabase Dashboard -> Edge Functions -> Secrets** 
 - Redesigned the UI into a clean 2-pane workspace with plain-English wording, persistent Light/Dark mode, high-contrast diffs, and 20-second foreground auto-checking.
 - Filtered unchanged `tracked_files` Realtime updates in `DashboardPage.tsx` with debounced silent reloads to prevent UI flickers during 20-second auto-checks (`f52afaf`).
 - Added a fast-skip check in `syncCore.ts` comparing Drive `modifiedTime` and `headRevisionId` to avoid re-downloading and re-parsing unchanged `.docx`, `.xlsx`, and `.pdf` files on polls (`e3b44a2`).
+- Migrated Google Drive integration to selective `drive.file` scope with Google Picker (`GOOGLE_DRIVE_SCOPE_MODE=file`, `GOOGLE_CLOUD_PROJECT_NUMBER`, `VITE_GOOGLE_API_KEY`) and switched Google Auth Platform to **In production**.
+- Added diff filtering, alert digest copy bar, read-only `/?share=...` snapshot previews, and visual/media change tracking (`visualChanges` in `DiffDetailView`).
+- Updated `supabase/tests/database/01_rls_and_storage.sql` to assert SQLSTATE `42501` on revoked server-only tables and `storage.protect_delete` on direct storage deletes (`2578a25`, `1acb8a8`).
+- Improved mobile/tablet/desktop responsiveness, removed nested mobile scroll caps for single-finger vertical scrolling, added iOS/Android PWA metadata (`orientation: any`, `16px` mobile inputs, safe-area padding), and updated stale disconnected Drive card copy.
 
 ## Architecture & Design Docs
 
