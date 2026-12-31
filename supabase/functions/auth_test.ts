@@ -17,7 +17,9 @@ const userFacingFunctions = [
   'files-upload-commit',
   'google-oauth-disconnect',
   'google-oauth-start',
-  'push-test'
+  'push-test',
+  'share-create',
+  'share-revoke'
 ];
 
 Deno.test('user-facing edge functions reject missing, empty, and invalid bearer tokens with 401', async () => {

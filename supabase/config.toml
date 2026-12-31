@@ -41,3 +41,12 @@ verify_jwt = false
 
 [functions.delete-account]
 verify_jwt = false
+
+[functions.share-create]
+verify_jwt = false
+
+[functions.share-revoke]
+verify_jwt = false
+
+[functions.share-read]
+verify_jwt = false

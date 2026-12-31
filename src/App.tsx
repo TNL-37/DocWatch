@@ -16,6 +16,9 @@ const ResetPasswordPage = lazy(() =>
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage }))
 );
+const ShareViewPage = lazy(() =>
+  import('./pages/ShareViewPage').then((module) => ({ default: module.ShareViewPage }))
+);
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage }))
 );
@@ -39,7 +42,7 @@ export function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />`n            <Route path="/share/:token" element={<ShareViewPage />} />
             <Route
               path="/"
               element={
