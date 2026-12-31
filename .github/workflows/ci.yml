@@ -62,8 +62,14 @@ jobs:
           restore-keys: |
             deno-${{ runner.os }}-
 
+      - name: Type-check all Edge Functions and shared modules
+        run: deno check --node-modules-dir=none supabase/functions/*/index.ts supabase/functions/_shared/*.ts
+
       - name: Run Edge Function unit and auth tests
         run: deno test --node-modules-dir=none --allow-env supabase/functions/_shared/ supabase/functions/auth_test.ts
+
+      - name: Run offline diff accuracy and latency eval suite
+        run: deno run --node-modules-dir=none --allow-env eval/run.ts
 
   db-tests:
     name: Database pgTAP Tests
