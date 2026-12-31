@@ -344,3 +344,14 @@ export async function getSignedDownloadUrl(storagePath: string): Promise<string>
   }
   return data.signedUrl;
 }
+export async function deleteAccount(): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase client is not configured.');
+  }
+  const { data, error } = await supabase.functions.invoke('delete-account', {
+    body: { confirm: 'DELETE' }
+  });
+  if (error) {
+    throw new Error(await extractEdgeError(error, data));
+  }
+}

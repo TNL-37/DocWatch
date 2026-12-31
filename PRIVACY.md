@@ -23,7 +23,7 @@ DocWatch is a personal web application for tracking changes in files and links s
 - Users can remove individual tracked files inside DocWatch.
 - Users can disconnect Google Drive inside DocWatch Settings to revoke access and clear stored Google OAuth tokens.
 - Users may also revoke DocWatch access anytime from their Google Account security settings.
-- Self-service full account deletion is not currently available inside DocWatch Settings. To request deletion of your account and associated data, contact the maintainer via the repository below.
+- Users can permanently delete their entire account inside DocWatch Settings (Delete account). Confirming deletion revokes connected Google OAuth tokens, stops active Drive watch channels, removes stored files and snapshots, and deletes the user record and cascaded database rows.
 
 ## Contact
 - Repository: https://github.com/TNL-37/DocWatch

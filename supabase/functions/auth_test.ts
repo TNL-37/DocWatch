@@ -8,6 +8,7 @@ Deno.env.set('WORKER_SHARED_SECRET', 'test-worker-secret-not-real');
 type HandlerFn = (req: Request) => Promise<Response>;
 
 const userFacingFunctions = [
+  'delete-account',
   'drive-browse',
   'files-add-link',
   'files-get-diff',
