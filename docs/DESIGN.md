@@ -12,7 +12,7 @@ DocWatch tracks Google Docs, Google Sheets, Google Drive files, and uploaded doc
     * `snapshotCompare.ts` — arbitrary two-version snapshot comparator (including visual/media change reporting).
     * `ignoreRules.ts` — diff noise filter (`ignoreWhitespace` + literal/regex patterns), persisted per file in `localStorage` with a `Show hidden` / `Hide filtered` toggle in `DiffDetailView.tsx`.
     * `digestFormatter.ts` — groups `WatchAlert`s by file with unread counts and text export, surfaced in `AlertDigestBar.tsx` above `AlertsInbox.tsx`.
-    * `shareLink.ts` — base64url read-only share preview encoder/decoder (`/?share=<token>`), wired to the `Share` button in `FileWorkspace.tsx` and the dismissible preview banner in `DashboardPage.tsx`.
+    * `shareLink.ts` — client-encoded snapshot deep-link helper (`/?share=<token>`); server-backed share links with SHA-256 hashed opaque tokens, expiry, and revocation are implemented via `public.share_links`, `share-create`, `share-revoke`, `share-read`, and `/share/:token` (`ShareViewPage.tsx`).
     * `googlePicker.ts` — lazy-loaded Google Picker API integration (supports Shared Drives).
 * **Backend (Supabase Postgres + Storage + Edge Functions)**
   * Live project ref: `qsvigrgbukwyylnvccsd`.
@@ -68,7 +68,7 @@ DocWatch attaches an optional `visual?: SnapshotVisualMeta` object (`images`, `d
 * **Privilege Isolation:** `private.ai_usage_daily`, `drive_watch_channels`, `sync_jobs`, and quota/queue RPCs (`get_user_storage_bytes`, `consume_ai_summary_quota`, `enqueue_sync_job`, `claim_sync_jobs`, `requeue_stale_sync_jobs`) are revoked from `public`, `anon`, and `authenticated` and granted only to `service_role`.
 * **OAuth Scopes & Verification:** Setting `GOOGLE_DRIVE_SCOPE_MODE=file` moves new connections to non-restricted `drive.file` (with `include_granted_scopes=false`), paired with the prominent Picker-first card in `AddSourceModal.tsx` and scope-aware copy in `GoogleConnectCard.tsx`. Private Drive files must be selected once via Google Picker to receive persistent per-file access; public "Anyone with the link" URLs and direct uploads work without Picker.
 * **Webhooks:** `drive-webhook` validates channel UUIDs against `google_channel_id` and compares the SHA-256 hash of `x-goog-channel-token` against `webhook_token_hash` in constant time.
-* **Read-Only Share Previews:** Share links (`/?share=<token>`) encode only `{ fileId, title, version, summary? }` in base64url JSON; opening a link renders a dismissible preview banner in `DashboardPage.tsx` without exposing credentials or mutating database state.
+* **Server-Backed Share Links & Account Deletion:** `public.share_links` stores SHA-256 token hashes with `expires_at` and `revoked_at` enforced by `share-create`, `share-revoke`, and `share-read` (rendered at `/share/:token`). Self-service account deletion is implemented via `delete-account` (revoking Google tokens, removing `tracked-files` Storage objects, and deleting the `auth.users` record) with typed `DELETE` confirmation in `SettingsPage.tsx`.
 
 ## 6. Cost & Abuse Controls
 

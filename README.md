@@ -81,14 +81,14 @@ npm run check
 
 ## Running Tests
 
-Frontend unit tests (Vitest + v8 coverage - **8 files, 43 tests**):
+Frontend unit tests (Vitest + v8 coverage - **8 files, 47 tests**):
 
 ```bash
 npm test
 npm run test:coverage
 ```
 
-Coverage thresholds enforced in `vitest.config.ts` across `src/lib/fileParser.ts`, `src/lib/format.ts`, and `src/lib/time.ts`: **75% statements / 65% branches / 90% functions / 75% lines**. Latest measured coverage (Dec 31, 2026): **79.41% statements / 67.75% branches / 93.22% functions / 79.34% lines** (`fileParser.ts`: 76.48% / 62.65% / 91.48% / 76.33%; `format.ts`: 100% / 98.64% / 100% / 100%; `time.ts`: 100% / 100% / 100% / 100%).
+Coverage thresholds enforced in `vitest.config.ts` across **8 modules** (`digestFormatter.ts`, `fileParser.ts`, `format.ts`, `ignoreRules.ts`, `shareLink.ts`, `syncHealth.ts`, `time.ts`, `visualMeta.ts`): **75% statements / 65% branches / 90% functions / 75% lines**. Latest measured coverage (Dec 31, 2026): **78.99% statements / 65.24% branches / 93.47% functions / 80.76% lines**.
 
 Edge Function unit and auth tests (Deno 2.x - **47 tests**, including Gemini prompt-hardening and request telemetry suites):
 
@@ -96,7 +96,7 @@ Edge Function unit and auth tests (Deno 2.x - **47 tests**, including Gemini pro
 deno test --node-modules-dir=none --allow-env supabase/functions/_shared/ supabase/functions/auth_test.ts
 ```
 
-Database RLS, Storage, abuse-control, and webhook-channel tests (pgTAP - **97 assertions across 2 files**: `01_rls_and_storage.sql` [82] and `02_abuse_controls_and_webhooks.sql` [15]; runs automatically in GitHub Actions CI; local run requires Docker):
+Database RLS, Storage, abuse-control, webhook-channel, and share-link tests (pgTAP - **107 assertions across 3 files**: `01_rls_and_storage.sql` [82], `02_abuse_controls_and_webhooks.sql` [15], and `03_share_links.sql` [10]; runs automatically in GitHub Actions CI; local run requires Docker):
 
 ```bash
 npx supabase start
